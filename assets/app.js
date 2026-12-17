@@ -14,6 +14,7 @@
   const SUBJECTS = DATA.subjects || [];
   const QUESTIONS = DATA.questions || [];
   const LECTURES = DATA.lectures || [];
+  const MODULE_GUIDES = DATA.moduleGuides || [];
   const SUBJECT_BY_ID = Object.create(null);
   const SUBJECT_BY_CODE = Object.create(null);
   const QUESTION_BY_ID = Object.create(null);
@@ -26,6 +27,7 @@
   const POINTS_BY_MODULE = Object.create(null);
   const LECTURE_BY_ID = Object.create(null);
   const LECTURE_BY_POINT = Object.create(null);
+  const GUIDE_BY_MODULE = Object.create(null);
   const ALL_POINTS = [];
 
   const LECTURE_STEP_LABELS = {
@@ -102,6 +104,10 @@
     if (!lecture || !lecture.id) continue;
     LECTURE_BY_ID[lecture.id] = lecture;
     if (lecture.pointId) LECTURE_BY_POINT[lecture.pointId] = lecture;
+  }
+  for (const guide of MODULE_GUIDES) {
+    if (!guide || !guide.moduleId) continue;
+    GUIDE_BY_MODULE[guide.moduleId] = guide;
   }
 
   const TOTAL_POINTS = ALL_POINTS.length;
@@ -189,7 +195,8 @@
     knowledge: { subjectId: null, moduleId: null, pointId: null, search: '', status: 'all' },
     practice: { subjectId: null, moduleId: 'all', type: '全部' },
     wrong: { filter: 'all' },
-    lectures: { lessonId: null, selected: null, submitted: false }
+    lectures: { lessonId: null, selected: null, submitted: false, subjectId: 'all', moduleId: 'all' },
+    guides: { subjectId: 'all' }
   };
   let session = null;
   let currentRoute = 'home';
@@ -489,10 +496,11 @@
       '<div class="home-hero__copy">' +
         '<p class="eyebrow">高中教资 · 学练闭环</p>' +
         '<h1>把知识树，<br><em>变成今天能做对的一题。</em></h1>' +
-        '<p class="home-hero__lead">围绕科一、科二、科三的官方大纲，把 216 个考点接到分题型练习、错题本与掌握度上。先学清楚，再练明白，最后用数据决定下一步。</p>' +
+        '<p class="home-hero__lead">围绕科一、科二、科三的官方大纲，把 ' + TOTAL_POINTS + ' 个考点接到逐点精讲、模块导读、分题型练习、错题本与掌握度上。先学清楚，再练明白，最后用数据决定下一步。</p>' +
         '<div class="hero-actions">' +
           '<a class="btn btn--primary" href="#/practice">开始刷题</a>' +
           '<a class="btn btn--ghost" href="#/knowledge">看知识体系</a>' +
+          '<a class="btn btn--ghost" href="#/lectures">看精讲</a>' +
         '</div>' +
         '<ul class="hero-facts">' +
           '<li><strong>' + SUBJECTS.length + '</strong><span>门科目</span></li>' +
@@ -514,7 +522,7 @@
     '<section class="loop-panel">' +
       '<div class="loop-panel__head"><div><p class="eyebrow">THE STUDY LOOP</p><h2>不是把题刷完，而是让每一道错题都有去处。</h2><p class="section-desc">学、练、测、评、补，五步循环。所有动作都会汇成你的掌握度和错题本。</p></div><a class="btn btn--cream btn--sm" href="#/stats">看学习数据</a></div>' +
       '<div class="loop-steps">' +
-        '<div class="loop-step"><div class="loop-step__num">STEP 01</div><h3 class="loop-step__title">学</h3><p class="loop-step__desc">先看考点核心要点和命题提示，建立准确的第一印象。</p></div>' +
+        '<div class="loop-step"><div class="loop-step__num">STEP 01</div><h3 class="loop-step__title">学</h3><p class="loop-step__desc">先看模块导读，再读考点精讲或核心要点，建立准确的第一印象。</p></div>' +
         '<div class="loop-step"><div class="loop-step__num">STEP 02</div><h3 class="loop-step__title">练</h3><p class="loop-step__desc">按科目、模块、题型选题，单选与主观题都动笔。</p></div>' +
         '<div class="loop-step"><div class="loop-step__num">STEP 03</div><h3 class="loop-step__title">测</h3><p class="loop-step__desc">随机抽题、只练未做，检查自己是“记住了”还是“会用了”。</p></div>' +
         '<div class="loop-step"><div class="loop-step__num">STEP 04</div><h3 class="loop-step__title">评</h3><p class="loop-step__desc">看正确率、模块进度和错题分布，找到真正丢分的地方。</p></div>' +
@@ -586,6 +594,12 @@
     '</aside>';
   }
 
+  function moduleGuideLinkHtml(module) {
+    const guide = module ? GUIDE_BY_MODULE[module.id] : null;
+    if (!guide) return '';
+    return '<a class="module-guide-link" href="#/guides?module=' + encodeURIComponent(guide.id) + '">看模块导读 →</a>';
+  }
+
   function detailPanelHtml(meta) {
     if (!meta) {
       return '<aside class="detail-panel card" id="detail-panel"><p class="detail-kicker">考点详情</p><p class="detail-crumb">当前筛选</p><h2 class="detail-title">没有可显示的考点</h2><ul class="core-list"><li>可以切换状态筛选，或清空搜索关键词后再试。</li></ul><div class="detail-actions"><button class="btn btn--ghost btn--sm" type="button" data-action="reset-knowledge-filters">重置筛选</button></div></aside>';
@@ -628,7 +642,7 @@
     });
     if (!visibleMetas.length) {
       return '<section class="module-panel card">' +
-        '<div class="module-panel__head"><div><p class="kicker">MODULE ' + pad(module._index + 1) + ' / ' + pad(subject.modules.length) + '</p><h2>' + esc(module.name) + '</h2><p class="module-intent">' + esc(module.intent || '') + '</p></div>' +
+        '<div class="module-panel__head"><div><p class="kicker">MODULE ' + pad(module._index + 1) + ' / ' + pad(subject.modules.length) + '</p><h2>' + esc(module.name) + '</h2><p class="module-intent">' + esc(module.intent || '') + '</p>' + moduleGuideLinkHtml(module) + '</div>' +
         '<div class="module-weight"><span>' + esc(subject.weightLabel || '大纲权重') + '</span><strong>' + esc(module.weight || '—') + '</strong></div></div>' +
         '<div class="empty-state"><span class="empty-state__mark">筛</span><h2>这一模块暂时没有匹配的考点</h2><p>换一个状态筛选，或在左上角搜索框里找找看。</p><button class="btn btn--ghost btn--sm" type="button" data-action="reset-knowledge-filters">查看全部考点</button></div>' +
       '</section>';
@@ -656,7 +670,7 @@
     }).join('');
     return '<section class="module-panel card">' +
       '<div class="module-panel__head">' +
-        '<div><p class="kicker">MODULE ' + pad(module._index + 1) + ' / ' + pad(subject.modules.length) + '</p><h2>' + esc(module.name) + '</h2><p class="module-intent">' + esc(module.intent || '') + '</p></div>' +
+        '<div><p class="kicker">MODULE ' + pad(module._index + 1) + ' / ' + pad(subject.modules.length) + '</p><h2>' + esc(module.name) + '</h2><p class="module-intent">' + esc(module.intent || '') + '</p>' + moduleGuideLinkHtml(module) + '</div>' +
         '<div class="module-weight"><span>' + esc(subject.weightLabel || '大纲权重') + '</span><strong>' + esc(module.weight || '—') + '</strong></div>' +
       '</div>' +
       '<div class="chapter-list">' + chapters + '</div>' +
@@ -706,7 +720,7 @@
   function viewKnowledge() {
     const subject = getSubject(ui.knowledge.subjectId);
     const statuses = [['all', '全部'], ['new', '未学'], ['learning', '待巩固'], ['mastered', '已掌握']];
-    return pageHead('KNOWLEDGE MAP', '把三门科目，长成一棵可检索的知识树。', '左边选模块，中间看所选模块的全部考点，右边看考点的核心要点与命题提示。点击考点切换详情，点击“练这个考点”直接进入对应练习；也可以切到精讲模式，先把概念读透。') +
+    return pageHead('KNOWLEDGE MAP', '把三门科目，长成一棵可检索的知识树。', '左边选模块，中间看所选模块的全部考点，右边看考点的核心要点与命题提示。点击考点切换详情，点击“练这个考点”直接进入对应练习；也可以切到精讲模式或模块导读，先把概念读透。') +
       knowledgeModeSwitch('quick') +
       subjectTabs(subject.id, 'knowledge') +
       '<div class="knowledge-toolbar">' +
@@ -728,7 +742,7 @@
   }
 
   // ---------------------------------------------------------------------------
-  // 精讲模式（当前为 3 个样例）
+  // 精讲模式：一考点一篇
   // ---------------------------------------------------------------------------
   function lectureIdFromHash() {
     const hash = location.hash || '';
@@ -752,7 +766,8 @@
   function knowledgeModeSwitch(active) {
     const items = [
       { id: 'quick', href: '#/knowledge', kicker: 'QUICK VIEW', title: '速览模式', hint: '按考点速查结论与命题提示，适合快速回顾。', badge: '' },
-      { id: 'lecture', href: '#/lectures', kicker: 'LECTURE MODE', title: '精讲模式', hint: '先把概念讲透，再回到考点和题目。', badge: '3 个样例' }
+      { id: 'lecture', href: '#/lectures', kicker: 'LECTURE MODE', title: '精讲模式', hint: '一考点一篇，把概念讲透，再回到考点和题目。', badge: LECTURES.length ? LECTURES.length + ' 篇' : '' },
+      { id: 'guides', href: '#/guides', kicker: 'MODULE GUIDES', title: '模块导读', hint: '先看清一个模块怎么学，再进入逐点精讲。', badge: MODULE_GUIDES.length ? MODULE_GUIDES.length + ' 篇' : '' }
     ];
     return '<nav class="mode-switch" aria-label="知识学习模式">' + items.map(function (item) {
       const isActive = item.id === active;
@@ -862,16 +877,73 @@
     '</section>';
   }
 
+  function catalogSubjectChips(activeId, context, counts) {
+    const items = [{ id: 'all', label: '全部', count: counts.all || 0 }].concat(SUBJECTS.map(function (subject) {
+      return { id: subject.id, label: subject.code + ' · ' + subject.short, count: counts[subject.id] || 0 };
+    }));
+    return '<div class="chip-row catalog-subjects" role="group" aria-label="按科目筛选">' + items.map(function (item) {
+      const active = activeId === item.id;
+      return '<button class="chip' + (active ? ' is-active' : '') + '" type="button" data-action="select-catalog-subject" data-context="' + esc(context) + '" data-subject="' + esc(item.id) + '" aria-pressed="' + active + '">' +
+        esc(item.label) + '<span class="chip__count">' + item.count + '</span></button>';
+    }).join('') + '</div>';
+  }
+
+  function lectureSubjectCounts() {
+    const counts = { all: LECTURES.length };
+    LECTURES.forEach(function (lecture) {
+      const meta = lecture.pointId ? POINT_META[lecture.pointId] : null;
+      if (meta) counts[meta.subjectId] = (counts[meta.subjectId] || 0) + 1;
+    });
+    return counts;
+  }
+
+  function ensureLectureFilters() {
+    if (ui.lectures.subjectId !== 'all' && !SUBJECT_BY_ID[ui.lectures.subjectId]) ui.lectures.subjectId = 'all';
+    if (ui.lectures.moduleId !== 'all' && !POINTS_BY_MODULE[ui.lectures.moduleId]) ui.lectures.moduleId = 'all';
+    if (ui.lectures.subjectId !== 'all' && ui.lectures.moduleId !== 'all') {
+      const meta = (POINTS_BY_MODULE[ui.lectures.moduleId] || [])[0];
+      if (meta && meta.subjectId !== ui.lectures.subjectId) ui.lectures.moduleId = 'all';
+    }
+  }
+
+  function filteredLectures() {
+    ensureLectureFilters();
+    return LECTURES.filter(function (lecture) {
+      const meta = lecture.pointId ? POINT_META[lecture.pointId] : null;
+      if (ui.lectures.subjectId !== 'all' && (!meta || meta.subjectId !== ui.lectures.subjectId)) return false;
+      if (ui.lectures.moduleId !== 'all' && (!meta || meta.moduleId !== ui.lectures.moduleId)) return false;
+      return true;
+    });
+  }
+
+  function lectureModuleOptions() {
+    const subjects = ui.lectures.subjectId === 'all' ? SUBJECTS : [SUBJECT_BY_ID[ui.lectures.subjectId]].filter(Boolean);
+    let html = '<option value="all">全部模块</option>';
+    subjects.forEach(function (subject) {
+      html += '<optgroup label="' + esc(subject.code + ' · ' + subject.name) + '">';
+      subject.modules.forEach(function (module) {
+        const count = (POINTS_BY_MODULE[module.id] || []).length;
+        html += '<option value="' + esc(module.id) + '"' + (ui.lectures.moduleId === module.id ? ' selected' : '') + '>' +
+          esc(pad(module._index + 1) + ' · ' + module.name + '（' + count + ' 点）') +
+        '</option>';
+      });
+      html += '</optgroup>';
+    });
+    return html;
+  }
+
   function viewLectureIndex() {
-    const cards = LECTURES.map(function (lecture) {
+    const list = filteredLectures();
+    const counts = lectureSubjectCounts();
+    const hasFilter = ui.lectures.subjectId !== 'all' || ui.lectures.moduleId !== 'all';
+    const cards = list.map(function (lecture) {
       const meta = lecture.pointId ? POINT_META[lecture.pointId] : null;
       const subject = lectureSubject(lecture);
-      const title = meta ? meta.point.name : lecture.title;
       return '<a class="lecture-card card" href="#/lectures?lesson=' + encodeURIComponent(lecture.id) + '">' +
         '<div class="lecture-card__top">' +
           '<span class="lecture-card__code">' + esc(subject ? subject.code : lecture.subject) + '</span>' +
           '<span class="lecture-card__subject">' + esc(subject ? subject.name : '') + '</span>' +
-          '<span class="lecture-card__sample">精讲样例</span>' +
+          '<span class="lecture-card__kind">精讲</span>' +
         '</div>' +
         '<h2 class="lecture-card__title">' + esc(lecture.title) + '</h2>' +
         '<p class="lecture-card__subtitle">' + esc(lecture.subtitle || (meta ? meta.point.tip : '')) + '</p>' +
@@ -880,20 +952,22 @@
       '</a>';
     }).join('');
 
-    return pageHead('LECTURE MODE', '先听懂一个概念，<em>再把它练成自己的。</em>', '同一条知识树，换一种读法：不只给结论，而是把概念拆开讲清楚。当前先开放 3 个不同科目的精讲样例；读完后，可以直接回到速览或做一道对应的题。') +
+    return pageHead('LECTURE MODE', '把每个考点，<em>讲成能听懂的一篇。</em>', '一考点一篇：不只给结论，而是把概念拆开讲清楚。按科目、模块筛选，读完直接回到考点和题目里验证。') +
       knowledgeModeSwitch('lecture') +
-      '<div class="lecture-note"><span class="lecture-note__mark">先</span><div><strong>先确认这 3 篇的讲解方式</strong><p>它们分别来自科一、科二、科三。读完后请确认：是不是够白话、长度合不合适、版式清不清爽。确认后，再把这套写法铺到 17 个模块导读和更多考点。</p></div></div>' +
-      '<div class="lecture-index__head"><div><p class="kicker">3 SAMPLE LECTURES</p><h2>从 3 个样例开始</h2></div><span>每篇约 4 分钟</span></div>' +
-      (cards ? '<div class="lecture-grid">' + cards + '</div>' : emptyState('空', '还没有精讲样例', '精讲内容正在整理。', '')) +
-      '<section class="lecture-next">' +
-        '<p class="kicker">接下来的铺开顺序</p>' +
-        '<h2>从 3 个样例，走到 17 个模块导读。</h2>' +
-        '<div class="lecture-next__steps">' +
-          '<div><span>阶段 1 · 现在</span><strong>3 个精讲样例</strong><p>分别来自科一、科二、科三，先确认讲解风格、长度和版式。</p></div>' +
-          '<div><span>阶段 2 · 之后</span><strong>17 个模块导读</strong><p>讲清每个模块学什么、几个核心问题之间是什么关系、先学什么后学什么。</p></div>' +
-          '<div><span>阶段 3 · 最后</span><strong>216 个考点精讲</strong><p>把精讲铺满三科，并和速览、刷题、错题本、学习数据打通。</p></div>' +
+      '<div class="catalog-toolbar card">' +
+        '<div class="catalog-toolbar__group">' +
+          '<span class="catalog-toolbar__label">科目</span>' +
+          catalogSubjectChips(ui.lectures.subjectId, 'lectures', counts) +
         '</div>' +
-      '</section>';
+        '<div class="catalog-toolbar__group">' +
+          '<label class="catalog-toolbar__label" for="lecture-module">模块</label>' +
+          '<select class="select catalog-toolbar__select" id="lecture-module">' + lectureModuleOptions() + '</select>' +
+        '</div>' +
+        '<span class="catalog-toolbar__count">' + (hasFilter ? '筛选到 ' + list.length + ' 篇' : '全部 ' + list.length + ' 篇') + '</span>' +
+      '</div>' +
+      '<div class="lecture-index__head"><div><p class="kicker">LECTURE LIBRARY</p><h2>' + (hasFilter ? '筛选结果' : '全部考点精讲') + '</h2></div><span>每篇约 4 分钟</span></div>' +
+      (cards ? '<div class="lecture-grid">' + cards + '</div>' :
+        emptyState('空', '当前筛选下没有精讲', '换一个科目或模块，或者查看全部精讲。', '<button class="btn btn--ghost btn--sm" type="button" data-action="reset-lecture-filters">查看全部精讲</button>'));
   }
 
   function viewLecture(lecture) {
@@ -916,7 +990,7 @@
     '</div>' : '';
 
     return '<div class="lecture-page">' +
-      '<div class="lecture-topline"><a class="lecture-back" href="#/lectures">← 返回全部精讲样例</a><span class="lecture-topline__meta">LECTURE MODE · ' + (index + 1) + ' / ' + LECTURES.length + '</span></div>' +
+      '<div class="lecture-topline"><a class="lecture-back" href="#/lectures">← 全部精讲</a><span class="lecture-topline__meta">LECTURE MODE · ' + (index + 1) + ' / ' + LECTURES.length + '</span></div>' +
       '<header class="lecture-hero">' +
         '<div>' +
           '<p class="kicker">' + esc(lecture.subject + (subject ? ' · ' + subject.name : '')) + '</p>' +
@@ -925,7 +999,6 @@
           '<p class="lecture-crumb">' + esc(lectureCrumb(lecture)) + '</p>' +
         '</div>' +
         '<div class="lecture-hero__side">' +
-          '<span class="lecture-sample">精讲样例</span>' +
           '<strong>' + esc(lecture.readMinutes || 4) + '<small>分钟</small></strong>' +
           '<span>先读懂 · 再做题</span>' +
         '</div>' +
@@ -938,7 +1011,7 @@
             '<p>' + esc(lecture.lead || '') + '</p>' +
           '</section>' +
           sections +
-          '<div class="lecture-foot"><a class="lecture-back" href="#/lectures">← 返回全部精讲样例</a><span>当前为 3 个精讲样例之一 · 讲解风格、长度和版式待确认</span></div>' +
+          '<div class="lecture-foot"><a class="lecture-back" href="#/lectures">← 全部精讲</a><span>读完记得回到考点，做一道题验证</span></div>' +
         '</article>' +
       '</div>' +
     '</div>';
@@ -954,9 +1027,9 @@
     }
     const lecture = LECTURE_BY_ID[lessonId];
     if (!lecture) {
-      return pageHead('LECTURE MODE', '这份精讲样例还在路上。', '示例可能已经调整。回到样例列表重新选择即可。') +
+      return pageHead('LECTURE MODE', '这份精讲还在路上。', '链接可能已经失效，回到全部精讲重新选择即可。') +
         knowledgeModeSwitch('lecture') +
-        emptyState('寻', '没有找到这份精讲', '当前只开放了 3 个精讲样例，返回列表重新选择。', '<a class="btn btn--primary btn--sm" href="#/lectures">返回样例列表</a>');
+        emptyState('寻', '没有找到这份精讲', '返回全部精讲重新选择。', '<a class="btn btn--primary btn--sm" href="#/lectures">返回全部精讲</a>');
     }
     if (ui.lectures.lessonId !== lecture.id) {
       ui.lectures.lessonId = lecture.id;
@@ -969,6 +1042,207 @@
   function renderLecturePage() {
     app.innerHTML = viewLectures();
     updateNav('lectures');
+  }
+
+  // ---------------------------------------------------------------------------
+  // 模块导读
+  // ---------------------------------------------------------------------------
+  function guideIdFromHash() {
+    const hash = location.hash || '';
+    const queryIndex = hash.indexOf('?');
+    if (queryIndex === -1) return '';
+    return new URLSearchParams(hash.slice(queryIndex + 1)).get('module') || '';
+  }
+
+  function guideSubject(guide) {
+    return guide ? SUBJECT_BY_CODE[guide.subject] || null : null;
+  }
+
+  function guideModule(guide) {
+    const subject = guideSubject(guide);
+    if (!subject || !guide) return null;
+    return subject.modules.find(function (module) { return module.id === guide.moduleId; }) || null;
+  }
+
+  function guideStats(guide) {
+    const module = guideModule(guide);
+    return {
+      chapters: module ? module.chapters.length : 0,
+      points: module ? (POINTS_BY_MODULE[module.id] || []).length : 0,
+      questions: module ? (QUESTIONS_BY_MODULE[module.id] || []).length : 0
+    };
+  }
+
+  function guideSubjectCounts() {
+    const counts = { all: MODULE_GUIDES.length };
+    MODULE_GUIDES.forEach(function (guide) {
+      const subject = guideSubject(guide);
+      if (subject) counts[subject.id] = (counts[subject.id] || 0) + 1;
+    });
+    return counts;
+  }
+
+  function ensureGuideFilters() {
+    if (ui.guides.subjectId !== 'all' && !SUBJECT_BY_ID[ui.guides.subjectId]) ui.guides.subjectId = 'all';
+  }
+
+  function guideTocHtml() {
+    const steps = [
+      { id: 'guide-lead', num: '00', label: '导读主线' },
+      { id: 'guide-overview', num: '01', label: '模块全景' },
+      { id: 'guide-questions', num: '02', label: '核心问题' },
+      { id: 'guide-sequence', num: '03', label: '学习顺序' },
+      { id: 'guide-exam', num: '04', label: '考场用法' },
+      { id: 'guide-memory', num: '05', label: '记忆锚点' }
+    ];
+    return '<nav class="lecture-toc card" aria-label="模块导读目录">' +
+      '<div class="panel-head"><strong>怎么读这篇导读</strong><span class="panel-head__meta">6 步</span></div>' +
+      '<div class="lecture-toc__list">' + steps.map(function (step) {
+        return '<button class="lecture-toc__item" type="button" data-action="guide-scroll" data-target="' + esc(step.id) + '">' +
+          '<span class="lecture-toc__num">' + step.num + '</span><span>' + esc(step.label) + '</span>' +
+        '</button>';
+      }).join('') + '</div>' +
+    '</nav>';
+  }
+
+  function guideQuestionsHtml(guide) {
+    return '<div class="guide-questions">' + (guide.questions || []).map(function (item, index) {
+      return '<div class="guide-question">' +
+        '<p class="guide-question__q"><span class="guide-question__num">Q' + (index + 1) + '</span>' + esc(item.q) + '</p>' +
+        '<p class="guide-question__a">' + esc(item.a) + '</p>' +
+      '</div>';
+    }).join('') + '</div>';
+  }
+
+  function guideSequenceHtml(guide) {
+    return '<ol class="guide-sequence">' + (guide.sequence || []).map(function (step, index) {
+      return '<li>' +
+        '<span class="guide-sequence__num">' + pad(index + 1) + '</span>' +
+        '<div><strong>' + esc(step.title) + '</strong><p>' + esc(step.text) + '</p></div>' +
+      '</li>';
+    }).join('') + '</ol>';
+  }
+
+  function guideAsideHtml(guide) {
+    const stats = guideStats(guide);
+    const moduleId = guide.moduleId;
+    return guideTocHtml() +
+      '<div class="lecture-aside-card card">' +
+        '<p class="kicker">关联模块</p>' +
+        '<strong>' + esc(guide.title) + '</strong>' +
+        '<p>' + esc(stats.chapters + ' 章 · ' + stats.points + ' 个考点 · ' + stats.questions + ' 道题') + '</p>' +
+        '<button class="btn btn--coral btn--sm btn--block" type="button" data-action="practice-module" data-module="' + esc(moduleId) + '"' + (stats.questions ? '' : ' disabled') + '>练这个模块（' + stats.questions + ' 题）</button>' +
+        '<button class="btn btn--ghost btn--sm btn--block" type="button" data-action="open-guide-module" data-module="' + esc(moduleId) + '">看速览考点</button>' +
+      '</div>';
+  }
+
+  function viewGuideIndex() {
+    ensureGuideFilters();
+    const subject = ui.guides.subjectId === 'all' ? null : SUBJECT_BY_ID[ui.guides.subjectId];
+    const list = MODULE_GUIDES.filter(function (guide) {
+      return !subject || guide.subject === subject.code;
+    });
+    const cards = list.map(function (guide) {
+      const guideSubjectInfo = guideSubject(guide);
+      const module = guideModule(guide);
+      const stats = guideStats(guide);
+      return '<a class="lecture-card guide-card card" href="#/guides?module=' + encodeURIComponent(guide.id) + '">' +
+        '<div class="lecture-card__top">' +
+          '<span class="lecture-card__code">' + esc(guideSubjectInfo ? guideSubjectInfo.code : guide.subject) + '</span>' +
+          '<span class="lecture-card__subject">' + esc(guideSubjectInfo ? guideSubjectInfo.name : '') + '</span>' +
+          '<span class="lecture-card__kind">模块导读</span>' +
+        '</div>' +
+        '<p class="guide-card__module">MODULE ' + pad(module ? module._index + 1 : 0) + '</p>' +
+        '<h2 class="lecture-card__title">' + esc(guide.title) + '</h2>' +
+        '<p class="lecture-card__subtitle">' + esc(guide.subtitle || '') + '</p>' +
+        '<p class="lecture-card__crumb">' + stats.chapters + ' 章 · ' + stats.points + ' 个考点 · ' + stats.questions + ' 道题</p>' +
+        '<div class="lecture-card__foot"><span>约 ' + esc(guide.readMinutes || 5) + ' 分钟</span><span>读模块导读 →</span></div>' +
+      '</a>';
+    }).join('');
+    const hasFilter = ui.guides.subjectId !== 'all';
+
+    return pageHead('MODULE GUIDES', '先看清一个模块，<em>再开始逐点学。</em>', '每个模块在讲什么、几个核心问题、学习顺序、考场用法。先建立模块全景，再进入同一模块的考点精讲，不容易学到后面忘了前面。') +
+      knowledgeModeSwitch('guides') +
+      '<div class="catalog-toolbar card">' +
+        '<div class="catalog-toolbar__group">' +
+          '<span class="catalog-toolbar__label">科目</span>' +
+          catalogSubjectChips(ui.guides.subjectId, 'guides', guideSubjectCounts()) +
+        '</div>' +
+        '<span class="catalog-toolbar__count">' + (hasFilter ? '筛选到 ' + list.length + ' 篇' : '全部 ' + list.length + ' 篇') + '</span>' +
+      '</div>' +
+      '<div class="lecture-index__head"><div><p class="kicker">MODULE NOTES</p><h2>' + (hasFilter ? '筛选结果' : MODULE_GUIDES.length + ' 个模块导读') + '</h2></div><span>每个模块约 5 分钟</span></div>' +
+      (cards ? '<div class="lecture-grid">' + cards + '</div>' :
+        emptyState('空', '当前筛选下没有模块导读', '换一个科目，或者查看全部模块导读。', '<button class="btn btn--ghost btn--sm" type="button" data-action="select-catalog-subject" data-context="guides" data-subject="all">查看全部模块导读</button>'));
+  }
+
+  function viewGuide(guide) {
+    const subject = guideSubject(guide);
+    const module = guideModule(guide);
+    const index = MODULE_GUIDES.findIndex(function (item) { return item.id === guide.id; });
+    const stats = guideStats(guide);
+    return '<div class="lecture-page guide-page">' +
+      '<div class="lecture-topline"><a class="lecture-back" href="#/guides">← 全部模块导读</a><span class="lecture-topline__meta">MODULE GUIDES · ' + (index + 1) + ' / ' + MODULE_GUIDES.length + '</span></div>' +
+      '<header class="lecture-hero">' +
+        '<div>' +
+          '<p class="kicker">' + esc(subject ? subject.code + ' · ' + subject.name : guide.subject) + '</p>' +
+          '<h1 class="lecture-title">' + esc(guide.title) + '</h1>' +
+          '<p class="lecture-subtitle">' + esc(guide.subtitle || '') + '</p>' +
+          '<p class="lecture-crumb">' + esc((subject ? subject.code + ' · ' + subject.name : '') + ' / 模块导读') + '</p>' +
+        '</div>' +
+        '<div class="lecture-hero__side">' +
+          '<strong>' + esc(guide.readMinutes || 5) + '<small>分钟</small></strong>' +
+          '<span>先看全貌 · 再抓重点</span>' +
+        '</div>' +
+      '</header>' +
+      '<div class="lecture-layout">' +
+        '<aside class="lecture-aside">' + guideAsideHtml(guide) + '</aside>' +
+        '<article class="lecture-body">' +
+          '<section class="lecture-lead" id="guide-lead">' +
+            '<div class="lecture-step"><span class="lecture-step__num">00</span><span class="lecture-step__label">导读主线</span></div>' +
+            '<p>' + esc(guide.lead || '') + '</p>' +
+          '</section>' +
+          '<section class="lecture-section" id="guide-overview">' +
+            '<div class="lecture-step"><span class="lecture-step__num">01</span><span class="lecture-step__label">模块全景</span></div>' +
+            '<h2>这个模块在讲什么</h2>' + lectureProse(guide.overview) +
+          '</section>' +
+          '<section class="lecture-section" id="guide-questions">' +
+            '<div class="lecture-step"><span class="lecture-step__num">02</span><span class="lecture-step__label">核心问题</span></div>' +
+            '<h2>几个核心问题</h2>' + guideQuestionsHtml(guide) +
+          '</section>' +
+          '<section class="lecture-section" id="guide-sequence">' +
+            '<div class="lecture-step"><span class="lecture-step__num">03</span><span class="lecture-step__label">学习顺序</span></div>' +
+            '<h2>先学什么，后学什么</h2>' + guideSequenceHtml(guide) +
+          '</section>' +
+          '<section class="lecture-section" id="guide-exam">' +
+            '<div class="lecture-step"><span class="lecture-step__num">04</span><span class="lecture-step__label">考场用法</span></div>' +
+            '<h2>考试怎么用</h2>' + lectureProse(guide.exam) +
+          '</section>' +
+          '<section class="lecture-section" id="guide-memory">' +
+            '<div class="lecture-step"><span class="lecture-step__num">05</span><span class="lecture-step__label">记忆锚点</span></div>' +
+            '<h2>带走几条锚点</h2>' +
+            '<ul class="memory-list">' + (guide.memory || []).map(function (line) { return '<li>' + esc(line) + '</li>'; }).join('') + '</ul>' +
+          '</section>' +
+          '<div class="lecture-foot"><a class="lecture-back" href="#/guides">← 全部模块导读</a><span>' + esc((module ? stats.chapters + ' 章' : '') + ' · 读完导读，回到考点逐点精讲') + '</span></div>' +
+        '</article>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function viewGuides() {
+    const guideId = guideIdFromHash();
+    if (!guideId) return viewGuideIndex();
+    const guide = GUIDE_BY_MODULE[guideId];
+    if (!guide) {
+      return pageHead('MODULE GUIDES', '这份模块导读还在路上。', '链接可能已经失效，回到全部模块导读重新选择即可。') +
+        knowledgeModeSwitch('guides') +
+        emptyState('寻', '没有找到这份模块导读', '返回全部模块导读重新选择。', '<a class="btn btn--primary btn--sm" href="#/guides">返回模块导读</a>');
+    }
+    return viewGuide(guide);
+  }
+
+  function renderGuidesPage() {
+    app.innerHTML = viewGuides();
+    updateNav('guides');
   }
 
   // ---------------------------------------------------------------------------
@@ -1084,6 +1358,7 @@
       origin: options.origin || 'practice',
       returnTo: options.returnTo || 'practice',
       lectureId: options.lectureId || null,
+      guideId: options.guideId || null,
       startedAt: Date.now(),
       done: false,
       ui: { selected: null, submitted: false, correct: null, revealed: false }
@@ -1216,10 +1491,12 @@
     const wrongIds = session.answers.filter(function (answer) { return !answer.correct; }).map(function (answer) { return answer.qid; });
     const accuracy = percent(correct, total);
     const minutes = Math.max(1, Math.round((Date.now() - session.startedAt) / 60000));
-    const backLabel = session.returnTo === 'knowledge' ? '返回知识体系' : session.returnTo === 'lectures' ? '返回精讲' : session.returnTo === 'wrong' ? '返回错题本' : session.returnTo === 'home' ? '回学习台' : '返回刷题';
+    const backLabel = session.returnTo === 'knowledge' ? '返回知识体系' : session.returnTo === 'lectures' ? '返回精讲' : session.returnTo === 'guides' ? '返回模块导读' : session.returnTo === 'wrong' ? '返回错题本' : session.returnTo === 'home' ? '回学习台' : '返回刷题';
     const backHash = session.returnTo === 'lectures'
       ? '#/lectures' + (session.lectureId ? '?lesson=' + encodeURIComponent(session.lectureId) : '')
-      : '#/' + (session.returnTo || 'practice');
+      : session.returnTo === 'guides'
+        ? '#/guides' + (session.guideId ? '?module=' + encodeURIComponent(session.guideId) : '')
+        : '#/' + (session.returnTo || 'practice');
     const lead = correct === total ? '这一组全部答对。保持节奏，把这份手感带到下一组。' : accuracy >= 80 ? '整体状态不错。把错题背后的考点再扫一遍，比立刻开新题更值。' : '别急着刷新题。先把错题回到考点重学，隔一会儿再做一次。';
     const wrongList = wrongIds.length ? '<div class="summary-list"><h3>本轮错题</h3>' + wrongIds.map(function (id) {
       const q = QUESTION_BY_ID[id];
@@ -1298,8 +1575,10 @@
     }
     let target = session.returnTo || 'practice';
     const lectureId = session.lectureId;
+    const guideId = session.guideId;
     session = null;
     if (target === 'lectures') target = 'lectures' + (lectureId ? '?lesson=' + encodeURIComponent(lectureId) : '');
+    if (target === 'guides') target = 'guides' + (guideId ? '?module=' + encodeURIComponent(guideId) : '');
     navigate(target);
   }
 
@@ -1538,7 +1817,7 @@
     else location.hash = '#/' + route;
   }
   function updateNav(route) {
-    const navRoute = route === 'lectures' ? 'knowledge' : route;
+    const navRoute = route === 'lectures' || route === 'guides' ? 'knowledge' : route;
     document.querySelectorAll('[data-nav]').forEach(function (link) {
       const active = link.getAttribute('data-nav') === navRoute;
       link.classList.toggle('is-active', active);
@@ -1548,7 +1827,7 @@
   }
   function render() {
     let route = parseRoute();
-    if (!['home', 'knowledge', 'lectures', 'practice', 'session', 'wrong', 'stats'].includes(route)) {
+    if (!['home', 'knowledge', 'lectures', 'guides', 'practice', 'session', 'wrong', 'stats'].includes(route)) {
       location.replace('#/home');
       return;
     }
@@ -1565,6 +1844,8 @@
       app.innerHTML = viewKnowledge();
     } else if (route === 'lectures') {
       renderLecturePage();
+    } else if (route === 'guides') {
+      renderGuidesPage();
     } else if (route === 'practice') {
       ensurePracticeSelection();
       app.innerHTML = viewPractice();
@@ -1617,10 +1898,49 @@
     if (action === 'export-data') { exportData(); return; }
     if (action === 'reset-data') { resetData(); return; }
 
-    if (action === 'lecture-scroll') {
+    if (action === 'lecture-scroll' || action === 'guide-scroll') {
       const targetId = target.getAttribute('data-target');
       const node = targetId ? document.getElementById(targetId) : null;
       if (node) node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (action === 'select-catalog-subject') {
+      const context = target.getAttribute('data-context');
+      const subjectId = target.getAttribute('data-subject') || 'all';
+      if (context === 'lectures') {
+        ui.lectures.subjectId = subjectId;
+        ui.lectures.moduleId = 'all';
+        renderLecturePage();
+      } else if (context === 'guides') {
+        ui.guides.subjectId = subjectId;
+        renderGuidesPage();
+      }
+      return;
+    }
+    if (action === 'reset-lecture-filters') {
+      ui.lectures.subjectId = 'all';
+      ui.lectures.moduleId = 'all';
+      renderLecturePage();
+      return;
+    }
+    if (action === 'open-guide-module') {
+      const moduleId = target.getAttribute('data-module');
+      const meta = (POINTS_BY_MODULE[moduleId] || [])[0] || null;
+      if (!meta) return;
+      ui.knowledge.subjectId = meta.subjectId;
+      ui.knowledge.moduleId = meta.moduleId;
+      ui.knowledge.pointId = meta.pointId;
+      ui.knowledge.status = 'all';
+      ui.knowledge.search = '';
+      setLastSubject(meta.subjectId);
+      navigate('knowledge');
+      return;
+    }
+    if (action === 'practice-module') {
+      const moduleId = target.getAttribute('data-module');
+      const ids = (QUESTIONS_BY_MODULE[moduleId] || []).map(function (q) { return q.id; });
+      if (!ids.length) { toast('这个模块暂时没有可练习的题目'); return; }
+      startSession(ids, { origin: 'guide', returnTo: 'guides', guideId: guideIdFromHash() || null });
       return;
     }
     if (action === 'lecture-check-option') {
@@ -1844,6 +2164,11 @@
     if (event.target.id === 'practice-module') {
       ui.practice.moduleId = event.target.value;
       renderPracticePage();
+      return;
+    }
+    if (event.target.id === 'lecture-module') {
+      ui.lectures.moduleId = event.target.value || 'all';
+      renderLecturePage();
       return;
     }
     if (event.target.id === 'import-file') {

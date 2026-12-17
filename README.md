@@ -6,7 +6,7 @@
 
 ![首页](screenshots/home.png)
 
-![精讲模式样例](screenshots/lecture-301.png)
+![精讲模式](screenshots/lecture-301.png)
 
 ## 内容规模
 
@@ -20,12 +20,14 @@
 - 216 道单选题：每个考点 1 道，用于知识点掌握判定。
 - 29 道主观题：材料分析、写作、辨析、简答、案例分析、教学设计，按科目配置。
 - 每道题含答案/参考答案、解析、难度、所属考点；所有题目为配合复习编写的原创练习，**不是官方真题**。
-- 精讲模式当前开放 **3 个样例**（科一素质教育、科二负强化、科三赋比兴），每篇约 4 分钟；17 个模块导读与全量精讲将在样例确认后展开。
+- 精讲模式覆盖全部 **216 个考点**，一考点一篇，每篇约 4 分钟；另有 **17 篇模块导读**，每个模块一篇，约 5 分钟。
+- 精讲可按科目、模块筛选；模块导读可按科目筛选，并可直接开始练习该模块的题目。
 
 ## 功能
 
 - **知识体系（速览）**：科目 → 模块 → 章节 → 考点三级展开；支持搜索、未学/待巩固/已掌握筛选；每个考点附核心要点、命题提示、常见题型与大纲要求。
-- **精讲模式**：面向初学者的概念讲解样例，采用“先记一句话 → 场景引入 → 定义拆解 → 例子与反例 → 易混对比 → 记忆提示 → 考场用法 → 即时检测”八步结构；可从精讲直接练对应考点，也可返回速览详情。即时检测只作当场检查，不写入错题本与掌握度。
+- **精讲模式**：面向初学者的概念讲解，采用“先记一句话 → 场景引入 → 定义拆解 → 例子与反例 → 易混对比 → 记忆提示 → 考场用法 → 即时检测”八步结构；可从精讲直接练对应考点，也可返回速览详情。即时检测只作当场检查，不写入错题本与掌握度。
+- **模块导读**：17 个模块各一篇，讲清模块学什么、核心问题、学习顺序、考场用法和记忆锚点；提供“练这个模块”和“看速览考点”两个入口。
 - **刷题**：按科目、模块、题型自由组合；顺序刷题、随机抽题、只练未做；单选即时判分并解析，主观题对照参考答案自评。
 - **错题本**：单选答错自动进入错题本，答对自动移出；可手动移出，也可从错题本重做。
 - **学习数据**：已掌握考点、作答题数、正确率、错题数、三科进度、模块掌握度、最近 14 天练习。
@@ -37,6 +39,10 @@
 直接双击根目录的 `index.html` 即可使用；也可以任意静态文件服务器托管本目录。
 
 ```bash
+# 从分批原稿装配全部精讲与模块导读
+python tools/assemble_lectures.py
+python tools/assemble_guides.py
+
 # 重新生成 assets/data.js（会校验题量、考点覆盖、字段和 id）
 python tools/build_site_data.py
 
@@ -44,7 +50,7 @@ python tools/build_site_data.py
 node tools/check_site.mjs
 ```
 
-`tools/check_site.mjs` 会检查三科切换、知识树筛选、错题重做、主观题自评、localStorage 持久化、导出/重置/导入、精讲模式与即时检测、桌面与移动端无横向溢出，并把截图写入 `screenshots/`。非 Windows 或 Edge 路径不同可通过 `EDGE_PATH`、`SITE_URL` 环境变量覆盖。
+`tools/check_site.mjs` 会检查三科切换、知识树筛选、错题重做、主观题自评、localStorage 持久化、导出/重置/导入、全部精讲的筛选与即时检测、17 篇模块导读的筛选与练习入口、桌面与移动端无横向溢出，并把截图写入 `screenshots/`。非 Windows 或 Edge 路径不同可通过 `EDGE_PATH`、`SITE_URL` 环境变量覆盖。
 
 ## 目录
 
@@ -56,9 +62,16 @@ assets/data.js             构建生成的数据包（请勿手改）
 data/k1.json               301 知识体系
 data/k2.json               302 知识体系
 data/k3.json               403 知识体系
-data/lectures.json         精讲样例数据（当前 3 篇）
+data/lectures.json         精讲数据（216 篇）
+data/module-guides.json    模块导读数据（17 篇）
+data/lecture-parts/        精讲分批原稿与风格说明
+data/module-guide-parts/   模块导读原稿与风格说明
 data/questions/*.json      题库（301 / 302 / 403）与 SCHEMA.md
-tools/build_site_data.py   校验并打包知识体系与题库
+tools/assemble_lectures.py 校验并装配精讲原稿
+tools/assemble_guides.py   校验并装配模块导读原稿
+tools/prepare_lecture_batches.py
+tools/prepare_module_guides.py
+tools/build_site_data.py   校验并打包知识体系、题库、精讲与导读
 tools/check_site.mjs       端到端浏览器 QA
 tools/gen_k3.py            生成 403 知识树数据的脚本
 preview/                   确认前的知识体系预览存档

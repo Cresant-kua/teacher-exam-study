@@ -22,6 +22,7 @@ ALLOWED_TYPES = {
 }
 SUBJECT_FILES = ["k1.json", "k2.json", "k3.json"]
 LECTURES_FILE = DATA / "lectures.json"
+MODULE_GUIDES_FILE = DATA / "module-guides.json"
 LECTURE_SECTIONS = ["scene", "definition", "examples", "contrast", "memory", "exam", "check"]
 
 
@@ -277,7 +278,111 @@ def read_lectures(subjects: list[dict], questions: list[dict]) -> tuple[list[dic
 
         lectures.append(lecture)
 
+    covered_points = {lecture.get("pointId") for lecture in lectures}
+    for subject in subjects:
+        for module in subject["modules"]:
+            for chapter in module["chapters"]:
+                for point in chapter["points"]:
+                    if point["id"] not in covered_points:
+                        problems.append(
+                            f"lecture coverage: {point['id']} ({point['name']}) has no lecture"
+                        )
+
     return lectures, problems
+
+
+def read_module_guides(subjects: list[dict]) -> tuple[list[dict], list[str]]:
+    if not MODULE_GUIDES_FILE.exists():
+        return [], []
+
+    by_code = {subject["code"]: subject for subject in subjects}
+    module_by_id = {
+        module["id"]: (subject, module)
+        for subject in subjects
+        for module in subject["modules"]
+    }
+    guides: list[dict] = []
+    problems: list[str] = []
+    seen_ids: set[str] = set()
+
+    try:
+        raw = json.loads(MODULE_GUIDES_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [], [f"{MODULE_GUIDES_FILE.name}: {exc}"]
+
+    items = raw.get("guides")
+    if not isinstance(items, list):
+        return [], [f"{MODULE_GUIDES_FILE.name}: top-level 'guides' must be a list"]
+
+    for gi, guide in enumerate(items, start=1):
+        label = f"{MODULE_GUIDES_FILE.name}#{gi}"
+        if not isinstance(guide, dict):
+            problems.append(f"{label}: guide must be an object")
+            continue
+        gid = str(guide.get("id", "")).strip()
+        module_id = guide.get("moduleId")
+        if not gid:
+            problems.append(f"{label}: missing id")
+        elif gid in seen_ids:
+            problems.append(f"{label}: duplicate id {gid}")
+        seen_ids.add(gid)
+        label = f"{label} ({gid or 'no-id'})"
+        if module_id not in module_by_id:
+            problems.append(f"{label}: unknown moduleId {module_id!r}")
+            continue
+
+        subject, module = module_by_id[module_id]
+        subject_code = str(guide.get("subject", ""))
+        if subject_code not in by_code:
+            problems.append(f"{label}: unknown subject {subject_code!r}")
+        elif subject_code != subject["code"]:
+            problems.append(f"{label}: subject {subject_code!r} does not match module {module_id!r}")
+        if gid != module_id:
+            problems.append(f"{label}: id must equal moduleId {module_id!r}")
+
+        for field in ("title", "subtitle", "lead"):
+            if not non_empty_text(guide.get(field)):
+                problems.append(f"{label}: missing {field}")
+        minutes = guide.get("readMinutes")
+        if not isinstance(minutes, int) or isinstance(minutes, bool) or not 1 <= minutes <= 60:
+            problems.append(f"{label}: readMinutes must be an integer from 1 to 60")
+
+        overview = guide.get("overview")
+        if not (isinstance(overview, list) and len(overview) == 2 and all(non_empty_text(x) for x in overview)):
+            problems.append(f"{label}: overview must have exactly 2 paragraphs")
+
+        questions = guide.get("questions")
+        if not (isinstance(questions, list) and len(questions) == 3):
+            problems.append(f"{label}: questions must have exactly 3 items")
+        else:
+            for question in questions:
+                if not isinstance(question, dict) or not non_empty_text(question.get("q")) or not non_empty_text(question.get("a")):
+                    problems.append(f"{label}: question item needs q and a")
+
+        sequence = guide.get("sequence")
+        if not (isinstance(sequence, list) and 3 <= len(sequence) <= 4):
+            problems.append(f"{label}: sequence must have 3..4 steps")
+        else:
+            for step in sequence:
+                if not isinstance(step, dict) or not non_empty_text(step.get("title")) or not non_empty_text(step.get("text")):
+                    problems.append(f"{label}: sequence item needs title and text")
+
+        exam = guide.get("exam")
+        if not (isinstance(exam, list) and len(exam) == 2 and all(non_empty_text(x) for x in exam)):
+            problems.append(f"{label}: exam must have exactly 2 paragraphs")
+        memory = guide.get("memory")
+        if not (isinstance(memory, list) and 3 <= len(memory) <= 4 and all(non_empty_text(x) for x in memory)):
+            problems.append(f"{label}: memory must have 3..4 items")
+        guides.append(guide)
+
+    covered_modules = {guide.get("moduleId") for guide in guides}
+    for module_id, (_, module) in module_by_id.items():
+        if module_id not in covered_modules:
+            problems.append(
+                f"module guide coverage: {module_id} ({module['name']}) has no guide"
+            )
+
+    return guides, problems
 
 
 def main() -> int:
@@ -289,17 +394,20 @@ def main() -> int:
     questions, problems = read_questions(subjects)
     lectures, lecture_problems = read_lectures(subjects, questions)
     problems.extend(lecture_problems)
+    guides, guide_problems = read_module_guides(subjects)
+    problems.extend(guide_problems)
 
     if args.allow_incomplete:
-        coverage_problems = [p for p in problems if p.startswith("point ")]
-        hard_problems = [p for p in problems if not p.startswith("point ")]
+        coverage_prefixes = ("point ", "lecture coverage: ", "module guide coverage: ")
+        coverage_problems = [p for p in problems if p.startswith(coverage_prefixes)]
+        hard_problems = [p for p in problems if not p.startswith(coverage_prefixes)]
         if hard_problems:
             print("Question data problems:", file=sys.stderr)
             for p in hard_problems:
                 print(" -", p, file=sys.stderr)
             return 1
         if coverage_problems:
-            print(f"Coverage warning: {len(coverage_problems)} points have no single-choice question")
+            print(f"Coverage warning: {len(coverage_problems)} missing coverage items")
     elif problems:
         print("Question data validation failed:", file=sys.stderr)
         for p in problems:
@@ -321,12 +429,14 @@ def main() -> int:
             "pointCount": point_count,
             "questionCount": len(questions),
             "lectureCount": len(lectures),
+            "guideCount": len(guides),
             "questionTypes": dict(type_counts),
             "questionsBySubject": dict(subject_counts),
         },
         "subjects": subjects,
         "questions": questions,
         "lectures": lectures,
+        "moduleGuides": guides,
     }
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -340,7 +450,7 @@ def main() -> int:
     print(f"Subjects: {len(subjects)}; modules: {module_count}; chapters: {chapter_count}; points: {point_count}")
     print(f"Questions: {len(questions)} — " + ", ".join(f"{k}: {v}" for k, v in sorted(type_counts.items())))
     print("By subject: " + ", ".join(f"{k}: {v}" for k, v in sorted(subject_counts.items())))
-    print(f"Lectures: {len(lectures)} sample lecture(s)")
+    print(f"Lectures: {len(lectures)}; Module guides: {len(guides)}")
     if problems and args.allow_incomplete:
         print(f"Warnings: {len(problems)}")
     return 0

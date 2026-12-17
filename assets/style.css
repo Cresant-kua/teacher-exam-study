@@ -472,7 +472,7 @@ img, svg { display: block; max-width: 100%; }
 
 /* Lecture mode */
 .mode-switch {
-  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 20px;
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 20px;
 }
 .mode-switch__item {
   display: flex; flex-direction: column; gap: 3px; padding: 14px 16px;
@@ -488,7 +488,7 @@ img, svg { display: block; max-width: 100%; }
 .mode-switch__item.is-active .mode-switch__badge { background: rgba(255, 248, 237, .16); }
 .mode-switch__hint { color: var(--muted); font-size: .68rem; line-height: 1.65; }
 .mode-switch__item.is-active .mode-switch__hint { color: rgba(255, 248, 237, .62); }
-.mode-switch + .subject-tabs, .mode-switch + .lecture-note { margin-top: 12px; }
+.mode-switch + .subject-tabs, .mode-switch + .lecture-note, .mode-switch + .catalog-toolbar { margin-top: 12px; }
 
 .lecture-note {
   display: flex; align-items: flex-start; gap: 14px; margin-top: 22px; padding: 16px 18px;
@@ -506,7 +506,7 @@ img, svg { display: block; max-width: 100%; }
 .lecture-card__top { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; }
 .lecture-card__code { width: 30px; height: 30px; display: grid; place-items: center; border-radius: 9px; background: var(--forest); color: #fff8ed; font-family: var(--font-serif); font-size: .72rem; }
 .lecture-card__subject { color: var(--muted); font-size: .68rem; }
-.lecture-card__sample { margin-left: auto; padding: 2px 7px; border-radius: 999px; background: var(--coral-soft); color: var(--coral-deep); font-size: .56rem; font-weight: 700; white-space: nowrap; }
+.lecture-card__kind { margin-left: auto; padding: 2px 7px; border-radius: 999px; background: var(--coral-soft); color: var(--coral-deep); font-size: .56rem; font-weight: 700; white-space: nowrap; }
 .lecture-card__title { margin: 16px 0 0; font-family: var(--font-serif); font-size: 1.28rem; line-height: 1.45; letter-spacing: -.01em; overflow-wrap: anywhere; }
 .lecture-card__subtitle { margin: 8px 0 0; color: var(--muted); font-size: .74rem; line-height: 1.8; }
 .lecture-card__crumb { margin: 14px 0 0; color: var(--muted-2); font-size: .62rem; line-height: 1.6; }
@@ -605,6 +605,38 @@ img, svg { display: block; max-width: 100%; }
 .lecture-check__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 14px; }
 .lecture-check__note { flex: 1 1 220px; color: var(--muted); font-size: .66rem; line-height: 1.65; }
 .lecture-foot { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; margin-top: 28px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); font-size: .66rem; line-height: 1.7; }
+
+/* 精讲/导读筛选与模块导读 */
+.module-guide-link {
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 7px; padding: 0;
+  border: 0; background: transparent; color: var(--coral-deep); cursor: pointer;
+  font-family: var(--font-sans); font-size: .66rem; font-weight: 700;
+}
+.module-guide-link:hover { color: var(--forest); text-decoration: underline; }
+.catalog-toolbar { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 18px 24px; padding: 18px 20px; margin-top: 20px; }
+.catalog-toolbar__group { display: flex; flex-direction: column; gap: 8px; min-width: 0; max-width: 100%; }
+.catalog-toolbar__label { color: var(--muted); font-size: .64rem; font-weight: 700; letter-spacing: .06em; }
+.catalog-toolbar .chip-row { flex-wrap: wrap; }
+.catalog-toolbar__select { min-width: 260px; max-width: 100%; }
+.catalog-toolbar__count { margin-left: auto; padding-bottom: 9px; color: var(--coral-deep); font-family: var(--font-serif); font-size: .82rem; white-space: nowrap; }
+.chip__count {
+  display: inline-flex; align-items: center; justify-content: center; min-width: 18px; margin-left: 5px;
+  padding: 1px 5px; border-radius: 999px; background: rgba(30, 42, 35, .08);
+  font-size: .56rem; font-weight: 700; line-height: 1.5;
+}
+.chip.is-active .chip__count { background: rgba(255, 248, 237, .18); color: #fff8ed; }
+.guide-card__module { margin: 14px 0 0; color: var(--coral-deep); font-size: .58rem; font-weight: 700; letter-spacing: .12em; }
+.guide-card .lecture-card__title { margin-top: 5px; }
+.guide-questions { display: flex; flex-direction: column; gap: 10px; margin-top: 16px; }
+.guide-question { padding: 14px 15px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); }
+.guide-question__q { display: flex; gap: 8px; margin: 0; color: var(--ink); font-size: .84rem; font-weight: 700; line-height: 1.75; }
+.guide-question__num { flex: none; padding-top: 2px; color: var(--coral-deep); font-family: var(--font-serif); font-size: .72rem; }
+.guide-question__a { margin: 8px 0 0; padding-left: 23px; color: #4c5a52; font-size: .8rem; line-height: 1.85; }
+.guide-sequence { display: flex; flex-direction: column; gap: 10px; margin: 16px 0 0; padding: 0; list-style: none; }
+.guide-sequence li { display: flex; gap: 12px; padding: 13px 14px; border-left: 2px solid var(--coral); border-radius: 0 10px 10px 0; background: var(--surface-2); }
+.guide-sequence__num { flex: none; color: var(--coral-deep); font-family: var(--font-serif); font-size: .82rem; line-height: 1.7; }
+.guide-sequence strong { display: block; color: var(--ink); font-size: .82rem; }
+.guide-sequence p { margin: 4px 0 0; color: #4c5a52; font-size: .8rem; line-height: 1.85; }
 
 /* Practice hub */
 .practice-hub { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 18px; align-items: start; margin-top: 18px; }
@@ -957,6 +989,10 @@ img, svg { display: block; max-width: 100%; }
 }
 @media (max-width: 720px) {
   .mode-switch { grid-template-columns: 1fr; }
+  .catalog-toolbar { align-items: stretch; padding: 15px; gap: 14px; }
+  .catalog-toolbar__group { width: 100%; }
+  .catalog-toolbar__select { width: 100%; max-width: 100%; }
+  .catalog-toolbar__count { margin-left: 0; padding-bottom: 0; }
   .lecture-aside { grid-template-columns: 1fr; }
   .lecture-hero { grid-template-columns: 1fr; align-items: start; gap: 14px; }
   .lecture-hero__side { flex-direction: row; flex-wrap: wrap; align-items: center; justify-content: flex-start; text-align: left; }

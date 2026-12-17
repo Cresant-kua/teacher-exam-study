@@ -136,6 +136,17 @@ try {
 
   const text = async (selector) => normalize(await evaluate(`document.querySelector(${JSON.stringify(selector)})?.innerText || ''`));
   const hash = async () => evaluate('location.hash');
+  const setValue = async (selector, value) => {
+    const result = await evaluate(`(() => {
+      const el = document.querySelector(${JSON.stringify(selector)});
+      if (!el) return 'missing';
+      el.value = ${JSON.stringify(value)};
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      return 'ok';
+    })()`);
+    assert(result === 'ok', `setValue failed: ${selector} (${result})`);
+    await sleep(180);
+  };
 
   const overflowReport = async () => evaluate(`(() => {
     const viewport = document.documentElement.clientWidth;
@@ -546,20 +557,27 @@ try {
   await goto('knowledge');
   await click('[data-action="select-subject"][data-context="knowledge"][data-subject="k1"]');
   await click('[data-action="select-module"][data-module="k1m1"]');
-  assert((await evaluate("document.querySelectorAll('.mode-switch__item').length")) === 2, 'knowledge should expose two study modes');
+  assert((await evaluate("document.querySelectorAll('.mode-switch__item').length")) === 3, 'knowledge should expose three study modes');
   assert((await evaluate("document.querySelector('.mode-switch__item.is-active')?.getAttribute('href')")) === '#/knowledge', 'quick mode should be active on knowledge');
   await click('[data-action="select-point"][data-point="k1m1-c1-p1"]');
-  assert((await evaluate("!!document.querySelector('.detail-actions a[href=\"#/lectures?lesson=k1m1-c1-p1\"]')")), 'sample point should expose the lecture link');
+  assert((await evaluate("!!document.querySelector('.detail-actions a[href=\"#/lectures?lesson=k1m1-c1-p1\"]')")), 'every point should expose the lecture link');
+  assert((await evaluate("!!document.querySelector('.module-guide-link[href=\"#/guides?module=k1m1\"]')")), 'module should expose the guide link');
   await click('[data-action="select-point"][data-point="k1m1-c1-p2"]');
-  assert((await evaluate("!document.querySelector('.detail-actions a[href^=\"#/lectures\"]')")), 'non-sample point should not expose a lecture link');
+  assert((await evaluate("!!document.querySelector('.detail-actions a[href^=\"#/lectures\"]')")), 'non-sample point should expose a lecture link too');
   await click('[data-action="select-point"][data-point="k1m1-c1-p1"]');
   await click('.mode-switch__item[href="#/lectures"]');
   await waitUntil("!!document.querySelector('.lecture-grid')", 'lecture index');
   assert((await hash()) === '#/lectures', 'mode switch did not open the lecture index');
   assert((await evaluate("document.querySelector('.mode-switch__item.is-active')?.getAttribute('href')")) === '#/lectures', 'lecture mode should be active on the index');
-  assert((await evaluate("document.querySelectorAll('.lecture-card').length")) === 3, 'lecture index should have three cards');
+  assert((await evaluate("document.querySelectorAll('.lecture-card').length")) === 216, 'lecture index should have all 216 lectures');
   const lectureIndexText = await text('.lecture-grid');
   for (const code of ['301', '302', '403']) assert(lectureIndexText.includes(code), `lecture index missing ${code}`);
+  await click('[data-action="select-catalog-subject"][data-context="lectures"][data-subject="k1"]');
+  assert((await evaluate("document.querySelectorAll('.lecture-card').length")) === 59, 'lecture subject filter 301 should show 59 lectures');
+  await setValue('#lecture-module', 'k1m1');
+  assert((await evaluate("document.querySelectorAll('.lecture-card').length")) === 9, 'lecture module filter k1m1 should show 9 lectures');
+  await click('[data-action="select-catalog-subject"][data-context="lectures"][data-subject="all"]');
+  assert((await evaluate("document.querySelectorAll('.lecture-card').length")) === 216, 'lecture filter reset should restore 216 lectures');
   await screenshot('lecture-index.png', 1500);
 
   await click('.lecture-card[href="#/lectures?lesson=k1m1-c1-p1"]');
@@ -636,7 +654,46 @@ try {
   await waitUntil("!!document.querySelector('.lecture-title')", 'lecture after session summary');
   assert((await hash()) === '#/lectures?lesson=k1m1-c1-p1', 'session summary did not return to the lecture');
 
-  log('11 mobile lecture');
+  log('11 module guides');
+  await goto('knowledge');
+  assert((await evaluate("document.querySelectorAll('.mode-switch__item').length")) === 3, 'knowledge should expose lecture and guide modes');
+  await click('.mode-switch__item[href="#/guides"]');
+  await waitUntil("!!document.querySelector('.guide-card')", 'guide index');
+  assert((await hash()) === '#/guides', 'mode switch did not open the guide index');
+  assert((await evaluate("document.querySelector('.mode-switch__item.is-active')?.getAttribute('href')")) === '#/guides', 'guide mode should be active on the guide index');
+  assert((await evaluate("document.querySelectorAll('.guide-card').length")) === 17, 'guide index should have 17 guides');
+  await click('[data-action="select-catalog-subject"][data-context="guides"][data-subject="k1"]');
+  assert((await evaluate("document.querySelectorAll('.guide-card').length")) === 5, 'guide subject filter 301 should show 5 guides');
+  await click('[data-action="select-catalog-subject"][data-context="guides"][data-subject="all"]');
+  assert((await evaluate("document.querySelectorAll('.guide-card').length")) === 17, 'guide filter reset should restore 17 guides');
+  await screenshot('guides.png', 1500);
+  await click('.guide-card[href="#/guides?module=k2m4"]');
+  await waitUntil("!!document.querySelector('.lecture-title')", '302 module 4 guide');
+  assert((await hash()) === '#/guides?module=k2m4', 'guide card did not open module k2m4');
+  assert((await text('.lecture-title')) === '中学生学习心理', 'guide title');
+  assert((await evaluate("document.querySelectorAll('.lecture-section').length")) === 5, 'guide should render five content sections');
+  assert((await evaluate("document.querySelectorAll('.lecture-toc__item').length")) === 6, 'guide toc should have six steps');
+  assert((await evaluate("document.querySelectorAll('.guide-question').length")) === 3, 'guide should render three core questions');
+  await screenshot('guide.png', 1600);
+  await evaluate('window.scrollTo(0, 0); true');
+  await click('[data-action="guide-scroll"][data-target="guide-exam"]');
+  await sleep(450);
+  assert((await evaluate('window.scrollY')) > 100, 'guide toc did not scroll to the section');
+  await click('[data-action="open-guide-module"][data-module="k2m4"]');
+  await sleep(250);
+  assert((await hash()) === '#/knowledge', 'open-guide-module did not return to quick view');
+  assert((await evaluate("document.querySelector('.module-btn.is-active')?.getAttribute('data-module')")) === 'k2m4', 'guide module link did not select module k2m4');
+
+  await goto('guides?module=k2m4');
+  await waitUntil("!!document.querySelector('.lecture-title')", '302 module 4 guide for practice');
+  await click('[data-action="practice-module"][data-module="k2m4"]');
+  await waitUntil("!!document.querySelector('.question-card')", 'guide module practice');
+  assert((await hash()) === '#/session', 'guide practice did not open a session');
+  await click('[data-action="exit-session"]');
+  await sleep(250);
+  assert((await hash()) === '#/guides?module=k2m4', 'exiting guide practice should return to the guide');
+
+  log('12 mobile lecture and guides');
   await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
   await reload();
   await goto('lectures');
@@ -645,7 +702,7 @@ try {
     log('MOBILE LECTURE OVERFLOW REPORT', JSON.stringify(await overflowReport(), null, 2));
   }
   assert(m.width === 390 && m.client === 390 && m.scroll === 390, `mobile lecture index width: ${JSON.stringify(m)}`);
-  assert(m.cards === 3, `mobile lecture index cards: ${JSON.stringify(m)}`);
+  assert(m.cards === 216, `mobile lecture index cards: ${JSON.stringify(m)}`);
   await screenshot('mobile-lecture-index.png', 844, 390, true);
   await evaluate("location.hash = '#/lectures?lesson=k1m1-c1-p1'; true");
   await waitUntil("!!document.querySelector('.lecture-title')", 'mobile 301 lecture');
@@ -653,9 +710,24 @@ try {
   assert(m.width === 390 && m.client === 390 && m.scroll === 390, `mobile lecture width: ${JSON.stringify(m)}`);
   await screenshot('mobile-lecture.png', 844, 390, true);
 
+  await goto('guides');
+  await waitUntil("!!document.querySelector('.guide-card')", 'mobile guide index');
+  m = await evaluate(`({ width: window.innerWidth, client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, cards: document.querySelectorAll('.guide-card').length })`);
+  if (!(m.width === 390 && m.client === 390 && m.scroll === 390)) {
+    log('MOBILE GUIDE OVERFLOW REPORT', JSON.stringify(await overflowReport(), null, 2));
+  }
+  assert(m.width === 390 && m.client === 390 && m.scroll === 390, `mobile guide index width: ${JSON.stringify(m)}`);
+  assert(m.cards === 17, `mobile guide index cards: ${JSON.stringify(m)}`);
+  await screenshot('mobile-guides-index.png', 844, 390, true);
+  await evaluate("location.hash = '#/guides?module=k2m4'; true");
+  await waitUntil("!!document.querySelector('.lecture-title')", 'mobile guide detail');
+  m = await evaluate(`({ width: window.innerWidth, client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth })`);
+  assert(m.width === 390 && m.client === 390 && m.scroll === 390, `mobile guide width: ${JSON.stringify(m)}`);
+  await screenshot('mobile-guide.png', 844, 390, true);
+
   assert(errors.length === 0, `browser errors: ${errors.join(' | ')}`);
   log('QA PASSED');
-  log(JSON.stringify({ subjects: 3, modules: 17, points: 216, questions: 245, lectures: 3, screenshots: OUT }, null, 2));
+  log(JSON.stringify({ subjects: 3, modules: 17, points: 216, questions: 245, lectures: 216, guides: 17, screenshots: OUT }, null, 2));
 } finally {
   try { ws?.close(); } catch {}
   try { proc.kill(); } catch {}

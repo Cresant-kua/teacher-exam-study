@@ -1,0 +1,106 @@
+{
+  "totalPoints": 216,
+  "newPoints": 213,
+  "samplePoints": [
+    "k1m1-c1-p1",
+    "k2m4-c2-p2",
+    "k3m1-c1-p1"
+  ],
+  "batches": [
+    {
+      "batchId": "B01",
+      "subject": "301",
+      "count": 8
+    },
+    {
+      "batchId": "B02",
+      "subject": "301",
+      "count": 10
+    },
+    {
+      "batchId": "B03",
+      "subject": "301",
+      "count": 16
+    },
+    {
+      "batchId": "B04",
+      "subject": "301",
+      "count": 12
+    },
+    {
+      "batchId": "B05",
+      "subject": "301",
+      "count": 12
+    },
+    {
+      "batchId": "B06",
+      "subject": "302",
+      "count": 16
+    },
+    {
+      "batchId": "B07",
+      "subject": "302",
+      "count": 9
+    },
+    {
+      "batchId": "B08",
+      "subject": "302",
+      "count": 10
+    },
+    {
+      "batchId": "B09",
+      "subject": "302",
+      "count": 9
+    },
+    {
+      "batchId": "B10",
+      "subject": "302",
+      "count": 9
+    },
+    {
+      "batchId": "B11",
+      "subject": "302",
+      "count": 11
+    },
+    {
+      "batchId": "B12",
+      "subject": "302",
+      "count": 10
+    },
+    {
+      "batchId": "B13",
+      "subject": "302",
+      "count": 9
+    },
+    {
+      "batchId": "B14",
+      "subject": "302",
+      "count": 12
+    },
+    {
+      "batchId": "B15",
+      "subject": "403",
+      "count": 9
+    },
+    {
+      "batchId": "B16",
+      "subject": "403",
+      "count": 14
+    },
+    {
+      "batchId": "B17",
+      "subject": "403",
+      "count": 14
+    },
+    {
+      "batchId": "B18",
+      "subject": "403",
+      "count": 13
+    },
+    {
+      "batchId": "B19",
+      "subject": "403",
+      "count": 10
+    }
+  ]
+}
