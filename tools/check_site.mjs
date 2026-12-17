@@ -541,9 +541,121 @@ try {
   await screenshot('mobile-session.png', 844, 390, true);
   await click('[data-action="exit-session"]');
 
+  log('10 lecture mode');
+  await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await goto('knowledge');
+  await click('[data-action="select-subject"][data-context="knowledge"][data-subject="k1"]');
+  await click('[data-action="select-module"][data-module="k1m1"]');
+  assert((await evaluate("document.querySelectorAll('.mode-switch__item').length")) === 2, 'knowledge should expose two study modes');
+  assert((await evaluate("document.querySelector('.mode-switch__item.is-active')?.getAttribute('href')")) === '#/knowledge', 'quick mode should be active on knowledge');
+  await click('[data-action="select-point"][data-point="k1m1-c1-p1"]');
+  assert((await evaluate("!!document.querySelector('.detail-actions a[href=\"#/lectures?lesson=k1m1-c1-p1\"]')")), 'sample point should expose the lecture link');
+  await click('[data-action="select-point"][data-point="k1m1-c1-p2"]');
+  assert((await evaluate("!document.querySelector('.detail-actions a[href^=\"#/lectures\"]')")), 'non-sample point should not expose a lecture link');
+  await click('[data-action="select-point"][data-point="k1m1-c1-p1"]');
+  await click('.mode-switch__item[href="#/lectures"]');
+  await waitUntil("!!document.querySelector('.lecture-grid')", 'lecture index');
+  assert((await hash()) === '#/lectures', 'mode switch did not open the lecture index');
+  assert((await evaluate("document.querySelector('.mode-switch__item.is-active')?.getAttribute('href')")) === '#/lectures', 'lecture mode should be active on the index');
+  assert((await evaluate("document.querySelectorAll('.lecture-card').length")) === 3, 'lecture index should have three cards');
+  const lectureIndexText = await text('.lecture-grid');
+  for (const code of ['301', '302', '403']) assert(lectureIndexText.includes(code), `lecture index missing ${code}`);
+  await screenshot('lecture-index.png', 1500);
+
+  await click('.lecture-card[href="#/lectures?lesson=k1m1-c1-p1"]');
+  await waitUntil("!!document.querySelector('.lecture-title')", '301 lecture');
+  assert((await hash()) === '#/lectures?lesson=k1m1-c1-p1', 'lecture card did not open the 301 sample');
+  assert((await text('.lecture-title')).includes('素质教育的基本内涵'), '301 lecture title');
+  assert((await evaluate("document.querySelectorAll('.lecture-section').length")) === 7, 'lecture should render seven sections');
+  assert((await evaluate("document.querySelectorAll('.lecture-toc__item').length")) === 8, 'lecture toc should have eight steps');
+  assert((await evaluate("!!document.querySelector('.lecture-check[data-check=\"301-001\"]')")), '301 check question was not embedded');
+  await screenshot('lecture-301.png', 1600);
+
+  const beforeLectureCheck = await evaluate("localStorage.getItem('teacherExamStudy.v1')");
+  const lectureCheckQuestion = await evaluate(`(() => {
+    const el = document.querySelector('.lecture-check[data-check]');
+    if (!el) return null;
+    const q = window.TEACHER_EXAM.questions.find((item) => item.id === el.dataset.check);
+    return q ? { id: q.id, answer: q.answer, options: q.options.length } : null;
+  })()`);
+  assert(lectureCheckQuestion && lectureCheckQuestion.options === 4, '301 check question not found');
+  await click(`.lecture-check__option[data-index="${(lectureCheckQuestion.answer + 1) % 4}"]`);
+  await click('[data-action="lecture-check-submit"]');
+  await waitUntil("!!document.querySelector('.lecture-check__feedback.is-wrong')", 'lecture check wrong feedback');
+  await click('[data-action="lecture-check-reset"]');
+  await click(`.lecture-check__option[data-index="${lectureCheckQuestion.answer}"]`);
+  await click('[data-action="lecture-check-submit"]');
+  await waitUntil("!!document.querySelector('.lecture-check__feedback.is-correct')", 'lecture check correct feedback');
+  assert((await evaluate("localStorage.getItem('teacherExamStudy.v1')")) === beforeLectureCheck, 'lecture check must not change the learning record');
+
+  await evaluate('window.scrollTo(0, 0); true');
+  await click('.lecture-toc__item[data-target="lecture-definition"]');
+  await sleep(450);
+  assert((await evaluate('window.scrollY')) > 100, 'lecture toc did not scroll to the section');
+
+  await click('[data-action="open-lecture-point"]');
+  await sleep(250);
+  assert((await hash()) === '#/knowledge', 'open-lecture-point did not return to quick view');
+  assert((await text('.detail-title')) === '素质教育的基本内涵', 'quick view did not open the lecture point');
+  assert((await evaluate("!!document.querySelector('.detail-actions a[href=\"#/lectures?lesson=k1m1-c1-p1\"]')")), 'quick view link back to lecture missing');
+  await click('.detail-actions a[href="#/lectures?lesson=k1m1-c1-p1"]');
+  await waitUntil("!!document.querySelector('.lecture-title')", 'back to 301 lecture');
+  assert((await hash()) === '#/lectures?lesson=k1m1-c1-p1', 'quick view link did not open the lecture');
+
+  await click('[data-action="start-point-practice"]');
+  await waitUntil("document.querySelectorAll('.q-option').length === 4", 'lecture point practice');
+  assert((await hash()) === '#/session', 'lecture point practice did not open a session');
+  await click('[data-action="exit-session"]');
+  await sleep(250);
+  assert((await hash()) === '#/lectures?lesson=k1m1-c1-p1', 'exiting lecture practice should return to the lecture');
+
+  await goto('lectures');
+  await click('.lecture-card[href="#/lectures?lesson=k2m4-c2-p2"]');
+  await waitUntil("!!document.querySelector('.lecture-title')", '302 lecture');
+  assert((await text('.lecture-title')) === '负强化不是惩罚', '302 lecture title');
+  assert((await evaluate("!!document.querySelector('.lecture-check[data-check=\"302-043\"]')")), '302 check question was not embedded');
+  await screenshot('lecture-302.png', 1600);
+
+  await goto('lectures');
+  await click('.lecture-card[href="#/lectures?lesson=k3m1-c1-p1"]');
+  await waitUntil("!!document.querySelector('.lecture-title')", '403 lecture');
+  assert((await text('.lecture-title')).includes('《诗经》'), '403 lecture title');
+  assert((await evaluate("!!document.querySelector('.lecture-check[data-check=\"403-001\"]')")), '403 check question was not embedded');
+  await screenshot('lecture-403.png', 1600);
+
+  await goto('lectures');
+  await click('.lecture-card[href="#/lectures?lesson=k1m1-c1-p1"]');
+  await waitUntil("!!document.querySelector('.lecture-title')", '301 lecture for summary return');
+  await click('[data-action="start-point-practice"]');
+  await waitUntil("document.querySelectorAll('.q-option').length === 4", '301 lecture practice');
+  await answerCurrent(true);
+  await click('[data-action="next-question"]');
+  await waitUntil("!!document.querySelector('.session-summary')", 'lecture session summary');
+  assert((await text('[data-action="session-return"]')).includes('返回精讲'), 'session summary should label the lecture return');
+  await click('[data-action="session-return"]');
+  await waitUntil("!!document.querySelector('.lecture-title')", 'lecture after session summary');
+  assert((await hash()) === '#/lectures?lesson=k1m1-c1-p1', 'session summary did not return to the lecture');
+
+  log('11 mobile lecture');
+  await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
+  await reload();
+  await goto('lectures');
+  m = await evaluate(`({ width: window.innerWidth, client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth, cards: document.querySelectorAll('.lecture-card').length })`);
+  if (!(m.width === 390 && m.client === 390 && m.scroll === 390)) {
+    log('MOBILE LECTURE OVERFLOW REPORT', JSON.stringify(await overflowReport(), null, 2));
+  }
+  assert(m.width === 390 && m.client === 390 && m.scroll === 390, `mobile lecture index width: ${JSON.stringify(m)}`);
+  assert(m.cards === 3, `mobile lecture index cards: ${JSON.stringify(m)}`);
+  await screenshot('mobile-lecture-index.png', 844, 390, true);
+  await evaluate("location.hash = '#/lectures?lesson=k1m1-c1-p1'; true");
+  await waitUntil("!!document.querySelector('.lecture-title')", 'mobile 301 lecture');
+  m = await evaluate(`({ width: window.innerWidth, client: document.documentElement.clientWidth, scroll: document.documentElement.scrollWidth })`);
+  assert(m.width === 390 && m.client === 390 && m.scroll === 390, `mobile lecture width: ${JSON.stringify(m)}`);
+  await screenshot('mobile-lecture.png', 844, 390, true);
+
   assert(errors.length === 0, `browser errors: ${errors.join(' | ')}`);
   log('QA PASSED');
-  log(JSON.stringify({ subjects: 3, modules: 17, points: 216, questions: 245, screenshots: OUT }, null, 2));
+  log(JSON.stringify({ subjects: 3, modules: 17, points: 216, questions: 245, lectures: 3, screenshots: OUT }, null, 2));
 } finally {
   try { ws?.close(); } catch {}
   try { proc.kill(); } catch {}

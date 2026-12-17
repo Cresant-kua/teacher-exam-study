@@ -13,6 +13,7 @@
 
   const SUBJECTS = DATA.subjects || [];
   const QUESTIONS = DATA.questions || [];
+  const LECTURES = DATA.lectures || [];
   const SUBJECT_BY_ID = Object.create(null);
   const SUBJECT_BY_CODE = Object.create(null);
   const QUESTION_BY_ID = Object.create(null);
@@ -23,7 +24,20 @@
   const POINT_META = Object.create(null);
   const POINTS_BY_SUBJECT = Object.create(null);
   const POINTS_BY_MODULE = Object.create(null);
+  const LECTURE_BY_ID = Object.create(null);
+  const LECTURE_BY_POINT = Object.create(null);
   const ALL_POINTS = [];
+
+  const LECTURE_STEP_LABELS = {
+    lead: '先记一句话',
+    scene: '场景引入',
+    definition: '定义拆解',
+    examples: '例子与反例',
+    contrast: '易混对比',
+    memory: '记忆提示',
+    exam: '考场用法',
+    check: '即时检测'
+  };
 
   const TYPE_ORDER = {
     '301': ['单选', '材料分析', '写作'],
@@ -83,6 +97,11 @@
   }
   for (const pointId of Object.keys(QUESTIONS_BY_POINT)) {
     BASE_QUESTIONS_BY_POINT[pointId] = QUESTIONS_BY_POINT[pointId].filter(function (q) { return q.type === '单选'; });
+  }
+  for (const lecture of LECTURES) {
+    if (!lecture || !lecture.id) continue;
+    LECTURE_BY_ID[lecture.id] = lecture;
+    if (lecture.pointId) LECTURE_BY_POINT[lecture.pointId] = lecture;
   }
 
   const TOTAL_POINTS = ALL_POINTS.length;
@@ -169,7 +188,8 @@
   const ui = {
     knowledge: { subjectId: null, moduleId: null, pointId: null, search: '', status: 'all' },
     practice: { subjectId: null, moduleId: 'all', type: '全部' },
-    wrong: { filter: 'all' }
+    wrong: { filter: 'all' },
+    lectures: { lessonId: null, selected: null, submitted: false }
   };
   let session = null;
   let currentRoute = 'home';
@@ -574,6 +594,7 @@
     const subject = meta.subject;
     const questions = QUESTIONS_BY_POINT[meta.pointId] || [];
     const base = BASE_QUESTIONS_BY_POINT[meta.pointId] || [];
+    const lecture = LECTURE_BY_POINT[meta.pointId] || null;
     const mastered = pointIsMastered(meta.pointId);
     const status = pointStatus(meta.pointId);
     let masteryControl;
@@ -594,6 +615,7 @@
       '<div class="tip-box"><span>命题提示</span><p>' + esc(point.tip || '') + '</p></div>' +
       '<div class="detail-actions">' +
         '<button class="btn btn--coral btn--sm" type="button" data-action="start-point-practice" data-point="' + esc(meta.pointId) + '"' + (questions.length ? '' : ' disabled') + '>练这个考点' + (questions.length ? '（' + questions.length + ' 题）' : '') + '</button>' +
+        (lecture ? '<a class="btn btn--ghost btn--sm" href="#/lectures?lesson=' + encodeURIComponent(lecture.id) + '">看精讲</a>' : '') +
         masteryControl +
       '</div>' +
       '<div class="detail-foot"><span>' + statusDot(status) + ' ' + statusLabel(status) + '</span><span>' + questions.length + ' 道题 · 含 ' + base.length + ' 道单选</span></div>' +
@@ -684,7 +706,8 @@
   function viewKnowledge() {
     const subject = getSubject(ui.knowledge.subjectId);
     const statuses = [['all', '全部'], ['new', '未学'], ['learning', '待巩固'], ['mastered', '已掌握']];
-    return pageHead('KNOWLEDGE MAP', '把三门科目，长成一棵可检索的知识树。', '左边选模块，中间看所选模块的全部考点，右边看考点的核心要点与命题提示。点击考点切换详情，点击“练这个考点”直接进入对应练习。') +
+    return pageHead('KNOWLEDGE MAP', '把三门科目，长成一棵可检索的知识树。', '左边选模块，中间看所选模块的全部考点，右边看考点的核心要点与命题提示。点击考点切换详情，点击“练这个考点”直接进入对应练习；也可以切到精讲模式，先把概念读透。') +
+      knowledgeModeSwitch('quick') +
       subjectTabs(subject.id, 'knowledge') +
       '<div class="knowledge-toolbar">' +
         '<label class="search-box" for="knowledge-search"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.6-3.6"></path></svg><input id="knowledge-search" type="search" placeholder="搜索 ' + esc(subject.code) + ' 考点、关键词" value="' + esc(ui.knowledge.search) + '" autocomplete="off"></label>' +
@@ -702,6 +725,250 @@
     if (subject) ui.knowledge.subjectId = subject.id;
     app.innerHTML = viewKnowledge();
     updateNav('knowledge');
+  }
+
+  // ---------------------------------------------------------------------------
+  // 精讲模式（当前为 3 个样例）
+  // ---------------------------------------------------------------------------
+  function lectureIdFromHash() {
+    const hash = location.hash || '';
+    const queryIndex = hash.indexOf('?');
+    if (queryIndex === -1) return '';
+    return new URLSearchParams(hash.slice(queryIndex + 1)).get('lesson') || '';
+  }
+
+  function lectureSubject(lecture) {
+    const meta = lecture.pointId ? POINT_META[lecture.pointId] : null;
+    return SUBJECT_BY_CODE[lecture.subject] || (meta && meta.subject) || null;
+  }
+
+  function lectureCrumb(lecture) {
+    const meta = lecture.pointId ? POINT_META[lecture.pointId] : null;
+    const subject = lectureSubject(lecture);
+    const prefix = subject ? subject.short + ' · ' : '';
+    return meta ? prefix + meta.module.name + ' / ' + meta.chapter.name : prefix.replace(/ · $/, '');
+  }
+
+  function knowledgeModeSwitch(active) {
+    const items = [
+      { id: 'quick', href: '#/knowledge', kicker: 'QUICK VIEW', title: '速览模式', hint: '按考点速查结论与命题提示，适合快速回顾。', badge: '' },
+      { id: 'lecture', href: '#/lectures', kicker: 'LECTURE MODE', title: '精讲模式', hint: '先把概念讲透，再回到考点和题目。', badge: '3 个样例' }
+    ];
+    return '<nav class="mode-switch" aria-label="知识学习模式">' + items.map(function (item) {
+      const isActive = item.id === active;
+      return '<a class="mode-switch__item' + (isActive ? ' is-active' : '') + '" href="' + item.href + '"' + (isActive ? ' aria-current="page"' : '') + '>' +
+        '<span class="mode-switch__kicker">' + item.kicker + '</span>' +
+        '<span class="mode-switch__title">' + item.title + (item.badge ? '<span class="mode-switch__badge">' + item.badge + '</span>' : '') + '</span>' +
+        '<span class="mode-switch__hint">' + item.hint + '</span>' +
+      '</a>';
+    }).join('') + '</nav>';
+  }
+
+  function lectureProse(paragraphs) {
+    return '<div class="lecture-prose">' + (paragraphs || []).map(function (line) {
+      return '<p>' + esc(line) + '</p>';
+    }).join('') + '</div>';
+  }
+
+  function lectureTocHtml(lecture) {
+    const steps = [{ id: 'lecture-lead', num: '00', label: '先记一句话' }].concat((lecture.sections || []).map(function (section, index) {
+      return { id: 'lecture-' + section.kind, num: pad(index + 1), label: LECTURE_STEP_LABELS[section.kind] || '讲解' };
+    }));
+    return '<nav class="lecture-toc card" aria-label="精讲目录">' +
+      '<div class="panel-head"><strong>这篇怎么读</strong><span class="panel-head__meta">8 步</span></div>' +
+      '<div class="lecture-toc__list">' + steps.map(function (step) {
+        return '<button class="lecture-toc__item" type="button" data-action="lecture-scroll" data-target="' + esc(step.id) + '">' +
+          '<span class="lecture-toc__num">' + step.num + '</span><span>' + esc(step.label) + '</span>' +
+        '</button>';
+      }).join('') + '</div>' +
+    '</nav>';
+  }
+
+  function lectureCheckHtml(section) {
+    const question = QUESTION_BY_ID[section.questionId];
+    if (!question) {
+      return '<div class="lecture-check"><p class="lecture-check__stem">这道检测题暂时不可用。</p></div>';
+    }
+    const selected = ui.lectures.selected;
+    const submitted = ui.lectures.submitted;
+    const correct = submitted && selected === question.answer;
+    const options = (question.options || []).map(function (option, index) {
+      let classes = 'lecture-check__option';
+      if (selected === index) classes += ' is-selected';
+      if (submitted) {
+        if (index === question.answer) classes += ' is-correct';
+        else if (selected === index) classes += ' is-wrong';
+      }
+      return '<button class="' + classes + '" type="button" data-action="lecture-check-option" data-index="' + index + '"' + (submitted ? ' disabled' : '') + '>' +
+        '<span class="lecture-check__letter">' + 'ABCD'[index] + '</span>' +
+        '<span class="lecture-check__text">' + esc(option) + '</span>' +
+      '</button>';
+    }).join('');
+    const feedback = submitted ? '<div class="lecture-check__feedback ' + (correct ? 'is-correct' : 'is-wrong') + '">' +
+      (correct ? '回答正确' : '再看一眼') + '<span>' + (correct ? '概念接住了。试着自己复述一遍，再去做正式练习。' : '正确选项已标出，读完解析再试一次。') + '</span>' +
+    '</div>' : '';
+    const explanation = submitted ? '<p class="lecture-check__explanation"><strong>解析：</strong>' + esc(question.explanation || '') + '</p>' : '';
+    const actions = '<div class="lecture-check__actions">' +
+      (submitted
+        ? '<button class="btn btn--ghost btn--sm" type="button" data-action="lecture-check-reset">再做一次</button>'
+        : '<button class="btn btn--primary btn--sm" type="button" data-action="lecture-check-submit"' + (selected == null ? ' disabled' : '') + '>提交答案</button>') +
+      '<span class="lecture-check__note">' + esc(section.note || '') + '</span>' +
+    '</div>';
+    return '<div class="lecture-check" data-check="' + esc(question.id) + '">' +
+      '<p class="lecture-check__stem">' + esc(question.stem) + '</p>' +
+      '<div class="lecture-check__options">' + options + '</div>' +
+      feedback + explanation + actions +
+    '</div>';
+  }
+
+  function lectureSectionHtml(section, index) {
+    const label = LECTURE_STEP_LABELS[section.kind] || '讲解';
+    let body = '';
+    if (section.kind === 'scene' || section.kind === 'exam') {
+      body = lectureProse(section.paragraphs);
+    } else if (section.kind === 'definition') {
+      body = (section.intro ? '<p class="lecture-intro">' + esc(section.intro) + '</p>' : '') +
+        '<dl class="definition-list">' + (section.items || []).map(function (item) {
+          return '<div class="definition-item"><dt>' + esc(item.term) + '</dt><dd>' + esc(item.text) + '</dd></div>';
+        }).join('') + '</dl>';
+    } else if (section.kind === 'examples') {
+      body = (section.intro ? '<p class="lecture-intro">' + esc(section.intro) + '</p>' : '') +
+        '<div class="example-grid">' + (section.items || []).map(function (item) {
+          const isBad = item.tone === 'bad';
+          return '<div class="example-card ' + (isBad ? 'example-card--bad' : 'example-card--good') + '">' +
+            '<span class="example-label">' + esc(item.label || (isBad ? '反例' : '正例')) + '</span>' +
+            '<p>' + esc(item.text) + '</p>' +
+          '</div>';
+        }).join('') + '</div>';
+    } else if (section.kind === 'contrast') {
+      body = (section.intro ? '<p class="lecture-intro">' + esc(section.intro) + '</p>' : '') +
+        '<div class="contrast-list">' + (section.items || []).map(function (item) {
+          return '<div class="contrast-item">' +
+            '<div class="contrast-pair"><span class="contrast-side">' + esc(item.left) + '</span><span class="contrast-vs">VS</span><span class="contrast-side contrast-side--right">' + esc(item.right) + '</span></div>' +
+            '<p>' + esc(item.text) + '</p>' +
+          '</div>';
+        }).join('') + '</div>';
+    } else if (section.kind === 'memory') {
+      body = '<ul class="memory-list">' + (section.items || []).map(function (line) {
+        return '<li>' + esc(line) + '</li>';
+      }).join('') + '</ul>';
+    } else if (section.kind === 'check') {
+      body = lectureCheckHtml(section);
+    }
+    return '<section class="lecture-section" id="lecture-' + esc(section.kind) + '">' +
+      '<div class="lecture-step"><span class="lecture-step__num">' + pad(index + 1) + '</span><span class="lecture-step__label">' + esc(label) + '</span></div>' +
+      '<h2>' + esc(section.title || label) + '</h2>' +
+      body +
+    '</section>';
+  }
+
+  function viewLectureIndex() {
+    const cards = LECTURES.map(function (lecture) {
+      const meta = lecture.pointId ? POINT_META[lecture.pointId] : null;
+      const subject = lectureSubject(lecture);
+      const title = meta ? meta.point.name : lecture.title;
+      return '<a class="lecture-card card" href="#/lectures?lesson=' + encodeURIComponent(lecture.id) + '">' +
+        '<div class="lecture-card__top">' +
+          '<span class="lecture-card__code">' + esc(subject ? subject.code : lecture.subject) + '</span>' +
+          '<span class="lecture-card__subject">' + esc(subject ? subject.name : '') + '</span>' +
+          '<span class="lecture-card__sample">精讲样例</span>' +
+        '</div>' +
+        '<h2 class="lecture-card__title">' + esc(lecture.title) + '</h2>' +
+        '<p class="lecture-card__subtitle">' + esc(lecture.subtitle || (meta ? meta.point.tip : '')) + '</p>' +
+        '<p class="lecture-card__crumb">' + esc(lectureCrumb(lecture)) + '</p>' +
+        '<div class="lecture-card__foot"><span>约 ' + esc(lecture.readMinutes || 4) + ' 分钟</span><span>读一篇精讲 →</span></div>' +
+      '</a>';
+    }).join('');
+
+    return pageHead('LECTURE MODE', '先听懂一个概念，<em>再把它练成自己的。</em>', '同一条知识树，换一种读法：不只给结论，而是把概念拆开讲清楚。当前先开放 3 个不同科目的精讲样例；读完后，可以直接回到速览或做一道对应的题。') +
+      knowledgeModeSwitch('lecture') +
+      '<div class="lecture-note"><span class="lecture-note__mark">先</span><div><strong>先确认这 3 篇的讲解方式</strong><p>它们分别来自科一、科二、科三。读完后请确认：是不是够白话、长度合不合适、版式清不清爽。确认后，再把这套写法铺到 17 个模块导读和更多考点。</p></div></div>' +
+      '<div class="lecture-index__head"><div><p class="kicker">3 SAMPLE LECTURES</p><h2>从 3 个样例开始</h2></div><span>每篇约 4 分钟</span></div>' +
+      (cards ? '<div class="lecture-grid">' + cards + '</div>' : emptyState('空', '还没有精讲样例', '精讲内容正在整理。', '')) +
+      '<section class="lecture-next">' +
+        '<p class="kicker">接下来的铺开顺序</p>' +
+        '<h2>从 3 个样例，走到 17 个模块导读。</h2>' +
+        '<div class="lecture-next__steps">' +
+          '<div><span>阶段 1 · 现在</span><strong>3 个精讲样例</strong><p>分别来自科一、科二、科三，先确认讲解风格、长度和版式。</p></div>' +
+          '<div><span>阶段 2 · 之后</span><strong>17 个模块导读</strong><p>讲清每个模块学什么、几个核心问题之间是什么关系、先学什么后学什么。</p></div>' +
+          '<div><span>阶段 3 · 最后</span><strong>216 个考点精讲</strong><p>把精讲铺满三科，并和速览、刷题、错题本、学习数据打通。</p></div>' +
+        '</div>' +
+      '</section>';
+  }
+
+  function viewLecture(lecture) {
+    const meta = lecture.pointId ? POINT_META[lecture.pointId] : null;
+    const subject = lectureSubject(lecture);
+    const point = meta ? meta.point : null;
+    const questions = lecture.pointId ? (QUESTIONS_BY_POINT[lecture.pointId] || []) : [];
+    const index = LECTURES.findIndex(function (item) { return item.id === lecture.id; });
+    const toc = lectureTocHtml(lecture);
+    const sections = (lecture.sections || []).map(function (section, sectionIndex) {
+      return lectureSectionHtml(section, sectionIndex);
+    }).join('');
+
+    const asidePoint = meta && point ? '<div class="lecture-aside-card card">' +
+      '<p class="kicker">关联考点</p>' +
+      '<strong>' + esc(point.name) + '</strong>' +
+      '<p>' + esc(point.tip || '') + '</p>' +
+      '<button class="btn btn--coral btn--sm btn--block" type="button" data-action="start-point-practice" data-point="' + esc(lecture.pointId) + '"' + (questions.length ? '' : ' disabled') + '>练这个考点（' + questions.length + ' 题）</button>' +
+      '<button class="btn btn--ghost btn--sm btn--block" type="button" data-action="open-lecture-point" data-point="' + esc(lecture.pointId) + '">看速览考点</button>' +
+    '</div>' : '';
+
+    return '<div class="lecture-page">' +
+      '<div class="lecture-topline"><a class="lecture-back" href="#/lectures">← 返回全部精讲样例</a><span class="lecture-topline__meta">LECTURE MODE · ' + (index + 1) + ' / ' + LECTURES.length + '</span></div>' +
+      '<header class="lecture-hero">' +
+        '<div>' +
+          '<p class="kicker">' + esc(lecture.subject + (subject ? ' · ' + subject.name : '')) + '</p>' +
+          '<h1 class="lecture-title">' + esc(lecture.title) + '</h1>' +
+          '<p class="lecture-subtitle">' + esc(lecture.subtitle || '') + '</p>' +
+          '<p class="lecture-crumb">' + esc(lectureCrumb(lecture)) + '</p>' +
+        '</div>' +
+        '<div class="lecture-hero__side">' +
+          '<span class="lecture-sample">精讲样例</span>' +
+          '<strong>' + esc(lecture.readMinutes || 4) + '<small>分钟</small></strong>' +
+          '<span>先读懂 · 再做题</span>' +
+        '</div>' +
+      '</header>' +
+      '<div class="lecture-layout">' +
+        '<aside class="lecture-aside">' + toc + asidePoint + '</aside>' +
+        '<article class="lecture-body">' +
+          '<section class="lecture-lead" id="lecture-lead">' +
+            '<div class="lecture-step"><span class="lecture-step__num">00</span><span class="lecture-step__label">先记一句话</span></div>' +
+            '<p>' + esc(lecture.lead || '') + '</p>' +
+          '</section>' +
+          sections +
+          '<div class="lecture-foot"><a class="lecture-back" href="#/lectures">← 返回全部精讲样例</a><span>当前为 3 个精讲样例之一 · 讲解风格、长度和版式待确认</span></div>' +
+        '</article>' +
+      '</div>' +
+    '</div>';
+  }
+
+  function viewLectures() {
+    const lessonId = lectureIdFromHash();
+    if (!lessonId) {
+      ui.lectures.lessonId = null;
+      ui.lectures.selected = null;
+      ui.lectures.submitted = false;
+      return viewLectureIndex();
+    }
+    const lecture = LECTURE_BY_ID[lessonId];
+    if (!lecture) {
+      return pageHead('LECTURE MODE', '这份精讲样例还在路上。', '示例可能已经调整。回到样例列表重新选择即可。') +
+        knowledgeModeSwitch('lecture') +
+        emptyState('寻', '没有找到这份精讲', '当前只开放了 3 个精讲样例，返回列表重新选择。', '<a class="btn btn--primary btn--sm" href="#/lectures">返回样例列表</a>');
+    }
+    if (ui.lectures.lessonId !== lecture.id) {
+      ui.lectures.lessonId = lecture.id;
+      ui.lectures.selected = null;
+      ui.lectures.submitted = false;
+    }
+    return viewLecture(lecture);
+  }
+
+  function renderLecturePage() {
+    app.innerHTML = viewLectures();
+    updateNav('lectures');
   }
 
   // ---------------------------------------------------------------------------
@@ -816,6 +1083,7 @@
       drafts: {},
       origin: options.origin || 'practice',
       returnTo: options.returnTo || 'practice',
+      lectureId: options.lectureId || null,
       startedAt: Date.now(),
       done: false,
       ui: { selected: null, submitted: false, correct: null, revealed: false }
@@ -948,8 +1216,10 @@
     const wrongIds = session.answers.filter(function (answer) { return !answer.correct; }).map(function (answer) { return answer.qid; });
     const accuracy = percent(correct, total);
     const minutes = Math.max(1, Math.round((Date.now() - session.startedAt) / 60000));
-    const backLabel = session.returnTo === 'knowledge' ? '返回知识体系' : session.returnTo === 'wrong' ? '返回错题本' : session.returnTo === 'home' ? '回学习台' : '返回刷题';
-    const backHash = '#/' + (session.returnTo || 'practice');
+    const backLabel = session.returnTo === 'knowledge' ? '返回知识体系' : session.returnTo === 'lectures' ? '返回精讲' : session.returnTo === 'wrong' ? '返回错题本' : session.returnTo === 'home' ? '回学习台' : '返回刷题';
+    const backHash = session.returnTo === 'lectures'
+      ? '#/lectures' + (session.lectureId ? '?lesson=' + encodeURIComponent(session.lectureId) : '')
+      : '#/' + (session.returnTo || 'practice');
     const lead = correct === total ? '这一组全部答对。保持节奏，把这份手感带到下一组。' : accuracy >= 80 ? '整体状态不错。把错题背后的考点再扫一遍，比立刻开新题更值。' : '别急着刷新题。先把错题回到考点重学，隔一会儿再做一次。';
     const wrongList = wrongIds.length ? '<div class="summary-list"><h3>本轮错题</h3>' + wrongIds.map(function (id) {
       const q = QUESTION_BY_ID[id];
@@ -1027,7 +1297,9 @@
       return;
     }
     let target = session.returnTo || 'practice';
+    const lectureId = session.lectureId;
     session = null;
+    if (target === 'lectures') target = 'lectures' + (lectureId ? '?lesson=' + encodeURIComponent(lectureId) : '');
     navigate(target);
   }
 
@@ -1266,8 +1538,9 @@
     else location.hash = '#/' + route;
   }
   function updateNav(route) {
+    const navRoute = route === 'lectures' ? 'knowledge' : route;
     document.querySelectorAll('[data-nav]').forEach(function (link) {
-      const active = link.getAttribute('data-nav') === route;
+      const active = link.getAttribute('data-nav') === navRoute;
       link.classList.toggle('is-active', active);
       if (active) link.setAttribute('aria-current', 'page');
       else link.removeAttribute('aria-current');
@@ -1275,7 +1548,7 @@
   }
   function render() {
     let route = parseRoute();
-    if (!['home', 'knowledge', 'practice', 'session', 'wrong', 'stats'].includes(route)) {
+    if (!['home', 'knowledge', 'lectures', 'practice', 'session', 'wrong', 'stats'].includes(route)) {
       location.replace('#/home');
       return;
     }
@@ -1290,6 +1563,8 @@
     else if (route === 'knowledge') {
       ensureKnowledgeSelection();
       app.innerHTML = viewKnowledge();
+    } else if (route === 'lectures') {
+      renderLecturePage();
     } else if (route === 'practice') {
       ensurePracticeSelection();
       app.innerHTML = viewPractice();
@@ -1341,6 +1616,50 @@
     if (action === 'close-settings') { closeSettings(); return; }
     if (action === 'export-data') { exportData(); return; }
     if (action === 'reset-data') { resetData(); return; }
+
+    if (action === 'lecture-scroll') {
+      const targetId = target.getAttribute('data-target');
+      const node = targetId ? document.getElementById(targetId) : null;
+      if (node) node.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+    if (action === 'lecture-check-option') {
+      if (ui.lectures.submitted) return;
+      const lecture = LECTURE_BY_ID[ui.lectures.lessonId];
+      const check = lecture ? (lecture.sections || []).find(function (section) { return section.kind === 'check'; }) : null;
+      const q = check ? QUESTION_BY_ID[check.questionId] : null;
+      if (!q) return;
+      const index = Number(target.getAttribute('data-index'));
+      if (!Number.isInteger(index) || index < 0 || index >= (q.options || []).length) return;
+      ui.lectures.selected = index;
+      renderLecturePage();
+      return;
+    }
+    if (action === 'lecture-check-submit') {
+      if (ui.lectures.selected == null) return;
+      ui.lectures.submitted = true;
+      renderLecturePage();
+      return;
+    }
+    if (action === 'lecture-check-reset') {
+      ui.lectures.selected = null;
+      ui.lectures.submitted = false;
+      renderLecturePage();
+      return;
+    }
+    if (action === 'open-lecture-point') {
+      const pointId = target.getAttribute('data-point');
+      const meta = pointId ? POINT_META[pointId] : null;
+      if (!meta) return;
+      ui.knowledge.subjectId = meta.subjectId;
+      ui.knowledge.moduleId = meta.moduleId;
+      ui.knowledge.pointId = pointId;
+      ui.knowledge.status = 'all';
+      ui.knowledge.search = '';
+      setLastSubject(meta.subjectId);
+      navigate('knowledge');
+      return;
+    }
 
     if (action === 'select-subject') {
       const context = target.getAttribute('data-context');
@@ -1433,7 +1752,11 @@
       const ids = (QUESTIONS_BY_POINT[pointId] || []).map(function (q) { return q.id; });
       const meta = POINT_META[pointId];
       if (meta) setLastSubject(meta.subjectId);
-      startSession(ids, { origin: 'knowledge', returnTo: 'knowledge' });
+      if (currentRoute === 'lectures' && ui.lectures.lessonId) {
+        startSession(ids, { origin: 'lecture', returnTo: 'lectures', lectureId: ui.lectures.lessonId });
+      } else {
+        startSession(ids, { origin: 'knowledge', returnTo: 'knowledge' });
+      }
       return;
     }
     if (action === 'toggle-mastered') {

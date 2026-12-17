@@ -21,6 +21,8 @@ ALLOWED_TYPES = {
     "403": {"单选", "案例分析", "教学设计"},
 }
 SUBJECT_FILES = ["k1.json", "k2.json", "k3.json"]
+LECTURES_FILE = DATA / "lectures.json"
+LECTURE_SECTIONS = ["scene", "definition", "examples", "contrast", "memory", "exam", "check"]
 
 
 def clean_id(value: str) -> str:
@@ -123,6 +125,161 @@ def read_questions(subjects: list[dict]) -> list[dict]:
     return questions, problems
 
 
+def non_empty_text(value: object) -> bool:
+    return isinstance(value, str) and bool(value.strip())
+
+
+def non_empty_text_list(value: object) -> bool:
+    return (
+        isinstance(value, list)
+        and bool(value)
+        and all(non_empty_text(item) for item in value)
+    )
+
+
+def read_lectures(subjects: list[dict], questions: list[dict]) -> tuple[list[dict], list[str]]:
+    if not LECTURES_FILE.exists():
+        return [], []
+
+    by_code = {s["code"]: s for s in subjects}
+    point_ids = {
+        p["id"]
+        for s in subjects
+        for m in s["modules"]
+        for c in m["chapters"]
+        for p in c["points"]
+    }
+    question_by_id = {q["id"]: q for q in questions}
+    lectures: list[dict] = []
+    problems: list[str] = []
+    seen_ids: set[str] = set()
+
+    try:
+        raw = json.loads(LECTURES_FILE.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError) as exc:
+        return [], [f"{LECTURES_FILE.name}: {exc}"]
+
+    items = raw.get("lectures")
+    if not isinstance(items, list):
+        return [], [f"{LECTURES_FILE.name}: top-level 'lectures' must be a list"]
+
+    for li, lecture in enumerate(items, start=1):
+        label = f"{LECTURES_FILE.name}#{li}"
+        if not isinstance(lecture, dict):
+            problems.append(f"{label}: lecture must be an object")
+            continue
+
+        lid = str(lecture.get("id", "")).strip()
+        if not lid:
+            problems.append(f"{label}: missing id")
+        elif lid in seen_ids:
+            problems.append(f"{label}: duplicate id {lid}")
+        seen_ids.add(lid)
+        label = f"{label} ({lid or 'no-id'})"
+
+        subject_code = str(lecture.get("subject", ""))
+        if subject_code not in by_code:
+            problems.append(f"{label}: unknown subject {subject_code!r}")
+        point_id = lecture.get("pointId")
+        if point_id not in point_ids:
+            problems.append(f"{label}: unknown pointId {point_id!r}")
+        elif subject_code in by_code and not str(point_id).startswith(f"{by_code[subject_code]['id']}m"):
+            problems.append(f"{label}: pointId {point_id!r} does not belong to {subject_code}")
+
+        for field in ("title", "subtitle", "lead"):
+            if not non_empty_text(lecture.get(field)):
+                problems.append(f"{label}: missing {field}")
+        minutes = lecture.get("readMinutes")
+        if not isinstance(minutes, int) or isinstance(minutes, bool) or not 1 <= minutes <= 60:
+            problems.append(f"{label}: readMinutes must be an integer from 1 to 60")
+
+        sections = lecture.get("sections")
+        if not isinstance(sections, list):
+            problems.append(f"{label}: sections must be a list")
+            continue
+
+        actual_kinds = [str(section.get("kind", "")) for section in sections if isinstance(section, dict)]
+        if actual_kinds != LECTURE_SECTIONS:
+            problems.append(
+                f"{label}: sections must be ordered {LECTURE_SECTIONS}, got {actual_kinds}"
+            )
+
+        for section in sections:
+            if not isinstance(section, dict):
+                problems.append(f"{label}: section must be an object")
+                continue
+            kind = section.get("kind")
+            if not non_empty_text(section.get("title")):
+                problems.append(f"{label}: section {kind!r} is missing title")
+
+            if kind == "scene":
+                if not non_empty_text_list(section.get("paragraphs")):
+                    problems.append(f"{label}: scene needs non-empty paragraphs")
+            elif kind == "definition":
+                if not non_empty_text(section.get("intro")):
+                    problems.append(f"{label}: definition needs intro")
+                section_items = section.get("items")
+                if not isinstance(section_items, list) or not section_items:
+                    problems.append(f"{label}: definition needs items")
+                else:
+                    for item in section_items:
+                        if not isinstance(item, dict) or not non_empty_text(item.get("term")) or not non_empty_text(item.get("text")):
+                            problems.append(f"{label}: definition item needs term and text")
+            elif kind == "examples":
+                if not non_empty_text(section.get("intro")):
+                    problems.append(f"{label}: examples needs intro")
+                section_items = section.get("items")
+                if not isinstance(section_items, list) or not section_items:
+                    problems.append(f"{label}: examples needs items")
+                else:
+                    for item in section_items:
+                        if (
+                            not isinstance(item, dict)
+                            or item.get("tone") not in {"good", "bad"}
+                            or not non_empty_text(item.get("label"))
+                            or not non_empty_text(item.get("text"))
+                        ):
+                            problems.append(f"{label}: example item needs tone good/bad, label and text")
+            elif kind == "contrast":
+                if not non_empty_text(section.get("intro")):
+                    problems.append(f"{label}: contrast needs intro")
+                section_items = section.get("items")
+                if not isinstance(section_items, list) or not section_items:
+                    problems.append(f"{label}: contrast needs items")
+                else:
+                    for item in section_items:
+                        if (
+                            not isinstance(item, dict)
+                            or not non_empty_text(item.get("left"))
+                            or not non_empty_text(item.get("right"))
+                            or not non_empty_text(item.get("text"))
+                        ):
+                            problems.append(f"{label}: contrast item needs left, right and text")
+            elif kind == "memory":
+                if not non_empty_text_list(section.get("items")):
+                    problems.append(f"{label}: memory needs non-empty items")
+            elif kind == "exam":
+                if not non_empty_text_list(section.get("paragraphs")):
+                    problems.append(f"{label}: exam needs non-empty paragraphs")
+            elif kind == "check":
+                qid = section.get("questionId")
+                question = question_by_id.get(qid)
+                if not non_empty_text(qid):
+                    problems.append(f"{label}: check needs questionId")
+                elif not question:
+                    problems.append(f"{label}: check question {qid!r} does not exist")
+                elif question.get("type") != "单选":
+                    problems.append(f"{label}: check question {qid!r} must be 单选")
+                elif subject_code and question.get("subject") != subject_code:
+                    problems.append(f"{label}: check question {qid!r} belongs to another subject")
+                if not non_empty_text(section.get("note")):
+                    problems.append(f"{label}: check needs note")
+
+        lectures.append(lecture)
+
+    return lectures, problems
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--allow-incomplete", action="store_true", help="do not fail on missing coverage / missing question files")
@@ -130,6 +287,8 @@ def main() -> int:
 
     subjects = build_subjects()
     questions, problems = read_questions(subjects)
+    lectures, lecture_problems = read_lectures(subjects, questions)
+    problems.extend(lecture_problems)
 
     if args.allow_incomplete:
         coverage_problems = [p for p in problems if p.startswith("point ")]
@@ -161,11 +320,13 @@ def main() -> int:
             "chapterCount": chapter_count,
             "pointCount": point_count,
             "questionCount": len(questions),
+            "lectureCount": len(lectures),
             "questionTypes": dict(type_counts),
             "questionsBySubject": dict(subject_counts),
         },
         "subjects": subjects,
         "questions": questions,
+        "lectures": lectures,
     }
 
     OUT.parent.mkdir(parents=True, exist_ok=True)
@@ -179,6 +340,7 @@ def main() -> int:
     print(f"Subjects: {len(subjects)}; modules: {module_count}; chapters: {chapter_count}; points: {point_count}")
     print(f"Questions: {len(questions)} — " + ", ".join(f"{k}: {v}" for k, v in sorted(type_counts.items())))
     print("By subject: " + ", ".join(f"{k}: {v}" for k, v in sorted(subject_counts.items())))
+    print(f"Lectures: {len(lectures)} sample lecture(s)")
     if problems and args.allow_incomplete:
         print(f"Warnings: {len(problems)}")
     return 0
